@@ -1,6 +1,6 @@
 # Sızma testi raporu
 
-Tarih: 2026-11-16. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.2. Testleri yazılımı geliştiren taraf yaptı; bu rapor
+Tarih: 2026-12-01. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.3. Testleri yazılımı geliştiren taraf yaptı; bu rapor
 bağımsız denetimin yerini tutmaz.
 
 ## Sonuçlar

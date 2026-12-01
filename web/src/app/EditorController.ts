@@ -167,10 +167,10 @@ export class EditorController extends AppCore {
     this._hi = ni; this._zh = JSON.parse(this._hs[ni]);
     const ze = this._ze || {};
     Object.keys(ze).forEach(z => { ze[z].innerHTML = cleanHtml(this._zh[z] || ""); this.relabel(ze[z]); });
-    this._range = null; this._img = null;
+    this._range = null; this._img = null; this._blk = null;
     const el = ze[this._zone] || ze.body;
     if (el) { el.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); this._range = r.cloneRange(); }
-    this.setState(st => ({ tplDirty: true, edInTable: false, edImg: false, histTick: (st.histTick || 0) + 1 }));
+    this.setState(st => ({ tplDirty: true, edInTable: false, edInBox: false, edImg: false, histTick: (st.histTick || 0) + 1 }));
   }
   tblState(t) {
     const c0 = t.rows[0] && t.rows[0].cells[0];
@@ -321,6 +321,12 @@ export class EditorController extends AppCore {
     const n = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode;
     const cell = n && n.closest ? n.closest("td,th") : null;
     const inT = !!(cell && ze[z].contains(cell));
+    const tbox = n && n.closest ? n.closest("[data-tb]") : null;
+    const inB = !inT && !!(tbox && ze[z].contains(tbox));
+    // Tablo ya da metin kutusu seçiliyken çevresinde tutamaçlı çerçeve görünür.
+    this._blk = inT ? cell.closest("table") : inB ? tbox : null;
+    this._blkCell = inT ? cell : null;
+    if (this._blk) this.blockHandles();
     const q = (c) => { try { return !!document.queryCommandState(c); } catch (e) { return false; } };
     const cs = n && n.nodeType === 1 ? getComputedStyle(n) : null;
     const fam = cs ? cs.fontFamily.split(",")[0].replace(/["']/g, "").trim().toLowerCase() : "";
@@ -331,11 +337,12 @@ export class EditorController extends AppCore {
     const al = cs ? (n.closest("p,h1,h2,h3,li,td,th,div") || n) : null, ta = al ? getComputedStyle(al).textAlign : "";
     const f = { b: q("bold"), i: q("italic"), u: q("underline"), s: q("strikeThrough"), sub: q("subscript"), sup: q("superscript"), ul: q("insertUnorderedList"), ol: q("insertOrderedList"),
       ta: ta === "start" ? "left" : ta === "end" ? "right" : ta, font: fo ? fo[0] : "", size: pt ? String(pt) : "", block: hb && ze[z].contains(hb) ? hb.tagName.toLowerCase() : "p",
-      va: inT ? getComputedStyle(cell).verticalAlign : "", chip: !!chip, ...tb };
+      va: inT ? getComputedStyle(cell).verticalAlign : "", chip: !!chip, ...tb, ...(inB ? this.boxState(tbox) : {}) };
     if (chip) { const w = getComputedStyle(chip); f.b = parseInt(w.fontWeight, 10) >= 600; f.i = w.fontStyle === "italic"; f.u = /underline/.test(getComputedStyle(chip.parentNode).textDecorationLine || ""); }
     if (inT) { try { const t = cell.closest("table"), ws = this.tblGrid(t), c0 = this.cellCol(cell); f.colW = Math.round(ws.slice(c0, c0 + (cell.colSpan || 1)).reduce((a, b) => a + b, 0)); f.rowH = this.rowMM(cell.parentNode); } catch (e) {} }
     const js = JSON.stringify(f), patch = {};
     if (inT !== !!this.state.edInTable) patch.edInTable = inT;
+    if (inB !== !!this.state.edInBox) patch.edInBox = inB;
     if (js !== this._fmtJ) { this._fmtJ = js; patch.fmt = f; }
     if (Object.keys(patch).length) this.setState(patch);
   }
@@ -391,9 +398,27 @@ export class EditorController extends AppCore {
     }
     try { document.execCommand("styleWithCSS", false, false); } catch (e) {}
     document.execCommand("fontSize", false, "7");
-    el.querySelectorAll('font[size="7"]').forEach(f => { const sp = document.createElement("span"); sp.style.fontSize = pt + "pt"; while (f.firstChild) sp.appendChild(f.firstChild); f.replaceWith(sp); sp.querySelectorAll("[style]").forEach(x => { if (x.style.fontSize && !x.hasAttribute("data-v")) x.style.fontSize = ""; }); });
+    const made = [];
+    el.querySelectorAll('font[size="7"]').forEach(f => {
+      let sp = document.createElement("span"); sp.style.fontSize = pt + "pt";
+      while (f.firstChild) sp.appendChild(f.firstChild);
+      f.replaceWith(sp);
+      sp.querySelectorAll("[style]").forEach(x => { if (x.style.fontSize && !x.hasAttribute("data-v")) x.style.fontSize = ""; });
+      // Aynı metne art arda boyut verilince iç içe <span> birikmesin: tek çocuklu boyut sarmalayıcısı birleşir.
+      const p = sp.parentNode;
+      if (p && p !== el && p.tagName === "SPAN" && !p.hasAttribute("data-v") && p.childNodes.length === 1 && p.style.length === 1 && p.style.fontSize) { p.style.fontSize = pt + "pt"; while (sp.firstChild) p.appendChild(sp.firstChild); sp.remove(); sp = p; }
+      made.push(sp);
+    });
     chips.forEach(ch => { if (ch.isConnected && Math.abs(parseFloat(getComputedStyle(ch).fontSize) - pt * 4 / 3) > 0.2) this.wrapChip(ch, el, (s) => { s.fontSize = pt + "pt"; }); });
     this.relabel(el);
+    // Seçimin bağlı olduğu <font> düğümleri silindi; seçim yeni boyut sarmalayıcılarının içeriğine geri konur.
+    // Böylece büyüt/küçült art arda basılabilir ve metin seçili kalır.
+    const live = made.filter(x => x.isConnected);
+    if (live.length) {
+      const nr = document.createRange();
+      nr.setStart(live[0], 0); nr.setEnd(live[live.length - 1], live[live.length - 1].childNodes.length);
+      sel.removeAllRanges(); sel.addRange(nr); this._range = nr.cloneRange();
+    }
     this.syncZones(); this.onSel();
   }
   edInsert(html, block) {
@@ -422,6 +447,18 @@ export class EditorController extends AppCore {
     this.syncZones();
   }
   insertVar(key) { this.edInsert(V(key), false); }
+  /** Metin kutusu ekler ve imleci içindeki örnek metne koyar; yazmaya başlayınca metin değişir. */
+  insertTextBox(html) {
+    this.edInsert(html, true);
+    const r = this._range; if (!r) return;
+    let n = r.startContainer; n = n.nodeType === 1 ? n : n.parentNode;
+    const box = n && n.previousElementSibling && n.previousElementSibling.hasAttribute("data-tb") ? n.previousElementSibling : null;
+    const p = box && box.querySelector("p");
+    if (!p) return;
+    const nr = document.createRange(); nr.selectNodeContents(p);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(nr); this._range = nr.cloneRange();
+    this.onSel();
+  }
   edTable(op) {
     const el = this.restoreSel(); if (!el || !this._range) return;
     let n = this._range.startContainer; n = n.nodeType === 1 ? n : n.parentNode;
@@ -444,7 +481,7 @@ export class EditorController extends AppCore {
       const n = this.tblN(table); if (ws.length !== n) ws = Array(n).fill(100 / n);
       this.tblSetCols(table, ws);
     }
-    if (gone) { this._range = null; this.setState({ edInTable: false }); }
+    if (gone) { this._range = null; this._blk = null; this.setState({ edInTable: false }); }
     this.syncZones();
   }
   edImgSet(st) {
@@ -452,6 +489,212 @@ export class EditorController extends AppCore {
     // Yüzde boyut seçilince tutamaçla verilmiş sabit yükseklik kalksın, oran korunsun.
     if ("width" in st && !("height" in st)) st = { ...st, height: "" };
     Object.assign(this._img.style, st); this.syncZones();
+  }
+  /** Metin kutusunun biçim durumu (şerit düğmeleri için). */
+  boxState(b) {
+    const st = b.style, bw = parseFloat(st.borderTopWidth) || 0;
+    const ml = st.marginLeft, mr = st.marginRight;
+    const fl = b.hasAttribute("data-float");
+    const cw = fl ? this.boxCw(b) : 0, bw0 = b.offsetWidth, l0 = parseFloat(getComputedStyle(b).marginLeft) || 0;
+    const align = fl ? (Math.abs(l0) < 2 ? "left" : Math.abs(l0 - (cw - bw0)) < 2 ? "right" : Math.abs(l0 - (cw - bw0) / 2) < 2 ? "center" : "")
+      : ml === "auto" && mr === "auto" ? "center" : ml === "auto" ? "right" : "left";
+    const pct = fl ? Math.round(bw0 / Math.max(1, cw) * 100) : Math.round(parseFloat(st.width) || 100);
+    return { boxBorder: st.borderTopStyle === "none" || !bw ? "none" : bw >= 2 ? "thick" : "thin", boxAlign: align, boxW: pct, boxFloat: fl };
+  }
+  /** Seçili metin kutusuna biçim uygular. */
+  boxOp(op, v) {
+    const b = this._blk && this._blk.hasAttribute && this._blk.hasAttribute("data-tb") && this._blk.isConnected ? this._blk : null; if (!b) return;
+    const st = b.style;
+    if (op === "border") { if (v === "none") st.border = "none"; else st.border = (v === "thick" ? "2.25pt" : "1px") + " solid " + (st.borderTopColor && st.borderTopStyle !== "none" ? st.borderTopColor : "#444444"); }
+    if (op === "bcolor") { if (st.borderTopStyle === "none" || !parseFloat(st.borderTopWidth)) st.border = "1px solid " + v; else st.borderColor = v; }
+    if (op === "shade") st.background = v === "none" ? "" : v;
+    const fl = b.hasAttribute("data-float"), MM = 96 / 25.4;
+    if (op === "float") { if (v && !fl) this.boxFloat(b); if (!v && fl) { b.removeAttribute("data-float"); st.margin = "6pt auto 6pt 0"; } }
+    if (op === "align" && fl) { const cw = this.boxCw(b), w = b.offsetWidth; st.marginLeft = (Math.max(0, v === "left" ? 0 : v === "right" ? cw - w : (cw - w) / 2) / MM).toFixed(1) + "mm"; st.marginRight = "0"; }
+    else if (op === "align") { st.marginLeft = v === "left" ? "0" : "auto"; st.marginRight = v === "right" ? "0" : "auto"; }
+    if (op === "width") st.width = fl ? (this.boxCw(b) * parseFloat(v) / 100 / MM).toFixed(1) + "mm" : v;
+    if (op === "del") { b.remove(); this._blk = null; this._range = null; this.setState({ edInBox: false }); }
+    this.syncZones(); this.onSel();
+  }
+  /** Tablo ya da metin kutusu seçiliyken Word'deki gibi tutamaçlı çerçeve: sol üst tutamaç tamamını
+   *  seçer; sağ alt köşe orantılı, sağ kenar yalnız genişlik, alt kenar yalnız yükseklik değiştirir.
+   *  Tabloda bulunulan satırın altına ve sütunun sağına "+" ile ekleme yapılır. Sürüklerken ölçü
+   *  gösterilir. Katman düzenlenebilir alanın dışında (body'de) durur, şablon HTML'ine girmez. */
+  blockHandles() {
+    if (this._bhLoop) return;
+    const PRI = "var(--pri,#1E4FD8)";
+    const box = document.createElement("div");
+    box.setAttribute("data-blkbox", "1");
+    box.style.cssText = "position:fixed;z-index:8;pointer-events:none;outline:1px dashed " + PRI + ";outline-offset:2px;display:none";
+    const tip = document.createElement("div");
+    tip.style.cssText = "position:absolute;left:50%;top:100%;transform:translate(-50%,10px);background:#111;color:#fff;font:700 11px/1 var(--sans,sans-serif);padding:4px 6px;border-radius:5px;white-space:nowrap;display:none";
+    box.appendChild(tip);
+    const mk = (css, title) => { const h = document.createElement("div"); h.title = title; h.style.cssText = "position:absolute;pointer-events:auto;touch-action:none;" + css; box.appendChild(h); return h; };
+    const sq = "width:10px;height:10px;background:#fff;border:1.5px solid " + PRI + ";border-radius:2px;";
+    const all = mk("left:-16px;top:-16px;width:14px;height:14px;background:" + PRI + ";border-radius:3px;cursor:move;display:flex;align-items:center;justify-content:center;color:#fff;font:700 11px/1 sans-serif", tx("Taşımak için sürükleyin, tamamını seçmek için tıklayın"));
+    all.textContent = "✥";
+    const se = mk(sq + "right:-7px;bottom:-7px;cursor:nwse-resize", tx("Boyutlandır"));
+    const e = mk(sq + "right:-7px;top:50%;margin-top:-5px;cursor:ew-resize", tx("Genişlik"));
+    const s = mk(sq + "left:50%;bottom:-7px;margin-left:-5px;cursor:ns-resize", tx("Yükseklik"));
+    const plus = "width:16px;height:16px;border-radius:50%;background:" + PRI + ";color:#fff;font:800 13px/16px sans-serif;text-align:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25);";
+    const addRow = mk(plus + "left:-24px", tx("Altına satır ekle")); addRow.textContent = "+";
+    const addCol = mk(plus + "top:-24px", tx("Sağına sütun ekle")); addCol.textContent = "+";
+    const keep = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    all.addEventListener("pointerdown", (ev) => this.blockMove(ev, tip));
+    addRow.addEventListener("pointerdown", (ev) => { keep(ev); this.edTable("row+"); this.onSel(); });
+    addCol.addEventListener("pointerdown", (ev) => { keep(ev); this.edTable("col+"); this.onSel(); });
+    se.addEventListener("pointerdown", (ev) => this.blockDrag(ev, "se", tip));
+    e.addEventListener("pointerdown", (ev) => this.blockDrag(ev, "e", tip));
+    s.addEventListener("pointerdown", (ev) => this.blockDrag(ev, "s", tip));
+    document.body.appendChild(box);
+    const tick = () => {
+      const b = this._blk;
+      const live = b && b.isConnected && this.state.tplDraft && this.state.tplMode !== "preview";
+      if (!live) { box.remove(); this._bhLoop = null; return; }
+      const r = b.getBoundingClientRect(), isT = b.tagName === "TABLE";
+      Object.assign(box.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+      const cell = isT && this._blkCell && this._blkCell.isConnected ? this._blkCell : null;
+      addRow.style.display = addCol.style.display = cell ? "block" : "none";
+      if (cell) {
+        const cr = cell.getBoundingClientRect(), rr = cell.parentNode.getBoundingClientRect();
+        addRow.style.top = (rr.bottom - r.top - 8) + "px";
+        addCol.style.left = (cr.right - r.left - 8) + "px";
+      }
+      this._bhLoop = requestAnimationFrame(tick);
+    };
+    this._bhLoop = requestAnimationFrame(tick);
+  }
+  /** Kutunun bulunduğu alanın içerik genişliği (px, ölçeksiz). */
+  boxCw(b) {
+    const p = b.parentNode, ps = getComputedStyle(p);
+    return Math.max(1, p.clientWidth - (parseFloat(ps.paddingLeft) || 0) - (parseFloat(ps.paddingRight) || 0));
+  }
+  /** Metin kutusunu "metnin önünde" yerleşime alır: akıştan çıkar (yer kaplamaz), konumu bulunduğu
+   *  yerden (çapa) sol/üst boşlukla verilir. Genişlik mm'ye çevrilir ki sayfa ölçüsünden bağımsız kalsın.
+   *  Konum stilini kullanıcı HTML'i taşımaz; data-float işaretine uygulama CSS'i bağlanır. */
+  boxFloat(b) {
+    const MM = 96 / 25.4, sc = (b.getBoundingClientRect().width / (b.offsetWidth || 1)) || 1;
+    const r0 = b.getBoundingClientRect(), w = b.offsetWidth;
+    b.setAttribute("data-float", "1");
+    b.style.width = (w / MM).toFixed(1) + "mm"; b.style.margin = "0";
+    const r1 = b.getBoundingClientRect();
+    b.style.marginLeft = (Math.max(0, (r0.left - r1.left) / sc) / MM).toFixed(1) + "mm";
+    b.style.marginTop = ((r0.top - r1.top) / sc / MM).toFixed(1) + "mm";
+  }
+  /** Sol üst tutamaç: tıklanınca tamamını seçer, sürüklenince taşır. Metin kutusu serbestçe (metnin
+   *  önünde) hareket eder; bırakılınca çapası en yakın paragrafa geçer ki sayfalamada yanında kalsın.
+   *  Tablo metin akışında kalır: bırakıldığı yerdeki paragrafların arasına taşınır. */
+  blockMove(ev, tip) {
+    const b = this._blk; if (!b || !b.isConnected) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const target = ev.currentTarget; try { target.setPointerCapture(ev.pointerId); } catch (er) {}
+    const MM = 96 / 25.4, isT = b.tagName === "TABLE", x0 = ev.clientX, y0 = ev.clientY;
+    const zone = b.closest("[data-doc-edit]"), top = zone && b.parentNode === zone;
+    const sc = (b.getBoundingClientRect().width / (b.offsetWidth || 1)) || 1;
+    let moved = false, r0 = null, line = null, drop = null;
+    const blocks = () => Array.from(zone.children).filter(c => c !== b && !c.hasAttribute("data-float"));
+    const start = () => {
+      moved = true;
+      if (!isT) { if (!b.hasAttribute("data-float")) this.boxFloat(b); r0 = b.getBoundingClientRect(); }
+      else if (top) {
+        line = document.createElement("div");
+        line.style.cssText = "position:fixed;z-index:9;height:0;border-top:2px solid var(--pri,#1E4FD8);pointer-events:none;display:none";
+        document.body.appendChild(line);
+        b.style.opacity = "0.55";
+      }
+      tip.style.display = "block";
+    };
+    const move = (e2) => {
+      const dx = e2.clientX - x0, dy = e2.clientY - y0;
+      if (!moved) { if (Math.abs(dx) + Math.abs(dy) < 4) return; start(); }
+      if (!isT) {
+        const cw = this.boxCw(b), w = b.offsetWidth;
+        const ml = Math.max(0, Math.min(cw - w, (parseFloat(b.style.marginLeft) || 0) * MM + (r0.left + dx - b.getBoundingClientRect().left) / sc));
+        const mt = (parseFloat(b.style.marginTop) || 0) * MM + (r0.top + dy - b.getBoundingClientRect().top) / sc;
+        b.style.marginLeft = (ml / MM).toFixed(1) + "mm"; b.style.marginTop = (mt / MM).toFixed(1) + "mm";
+        tip.textContent = tx("Taşı") + " · " + Math.round(ml / MM) + " × " + Math.round(mt / MM) + " mm";
+      } else if (top) {
+        const zr = zone.getBoundingClientRect(), list = blocks();
+        drop = null;
+        let y = zr.top;
+        for (const c of list) { const cr = c.getBoundingClientRect(); if (e2.clientY < cr.top + cr.height / 2) { drop = c; y = cr.top; break; } y = cr.bottom; }
+        Object.assign(line.style, { display: "block", left: zr.left + "px", width: zr.width + "px", top: (y - 1) + "px" });
+        tip.textContent = tx("Taşı");
+      }
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", up); target.removeEventListener("pointercancel", up);
+      tip.style.display = "none";
+      if (!moved) { this.selectBlock(); return; }
+      if (!isT && top) {
+        // Çapayı kutunun üst kenarına en yakın bloğa taşı; görünen konum değişmesin.
+        const want = b.getBoundingClientRect(), list = blocks();
+        const anchor = list.find(c => c.getBoundingClientRect().bottom > want.top) || null;
+        if (anchor !== b.nextElementSibling) {
+          zone.insertBefore(b, anchor);
+          const now = b.getBoundingClientRect();
+          b.style.marginTop = (((parseFloat(b.style.marginTop) || 0) * MM + (want.top - now.top) / sc) / MM).toFixed(1) + "mm";
+        }
+      }
+      if (isT && top) {
+        line.remove(); b.style.opacity = "";
+        if (drop !== b.nextElementSibling) zone.insertBefore(b, drop);
+        // Tablo en sona gelirse ardından yazılabilecek bir paragraf kalsın.
+        if (!b.nextElementSibling) { const p = document.createElement("p"); p.innerHTML = "<br>"; zone.appendChild(p); }
+      }
+      // Bırakılan öğe seçili kalsın (şerit ve tutamaçlar kaybolmasın): imleç içine konur.
+      const cell = isT ? b.querySelector("td,th") : b;
+      if (cell) { const r = document.createRange(); r.selectNodeContents(cell); r.collapse(false); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); this._range = r.cloneRange(); }
+      this.syncZones(); this.onSel();
+    };
+    target.addEventListener("pointermove", move); target.addEventListener("pointerup", up); target.addEventListener("pointercancel", up);
+  }
+  /** Tablonun tüm hücrelerini (ya da metin kutusunun içeriğini) seçer; biçim komutları tamamına uygulanır. */
+  selectBlock() {
+    const b = this._blk; if (!b || !b.isConnected) return;
+    const r = document.createRange();
+    if (b.tagName === "TABLE") {
+      const cells = Array.from(b.querySelectorAll("td,th")).filter(c => c.closest("table") === b);
+      if (!cells.length) return;
+      r.setStart(cells[0], 0); r.setEnd(cells[cells.length - 1], cells[cells.length - 1].childNodes.length);
+    } else r.selectNodeContents(b);
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r); this._range = r.cloneRange();
+    this.onSel();
+  }
+  /** Tutamaçla boyutlandırma. Genişlik, kapsayan alanın yüzdesi olarak yazılır (sayfa boyutu
+   *  değişince orantı korunur); yükseklik tabloda satır yüksekliklerine (mm), metin kutusunda
+   *  en az yüksekliğe (mm) dağıtılır. */
+  blockDrag(ev, k, tip) {
+    const b = this._blk; if (!b) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const target = ev.currentTarget; try { target.setPointerCapture(ev.pointerId); } catch (er) {}
+    const isT = b.tagName === "TABLE", MM = 96 / 25.4;
+    const sc = (b.getBoundingClientRect().width / (b.offsetWidth || 1)) || 1;
+    const p = b.parentNode, ps = getComputedStyle(p);
+    const pw = Math.max(1, p.clientWidth - (parseFloat(ps.paddingLeft) || 0) - (parseFloat(ps.paddingRight) || 0));
+    const w0 = b.offsetWidth, h0 = b.offsetHeight, x0 = ev.clientX, y0 = ev.clientY;
+    const rows = isT ? Array.from(b.rows).map(tr => ({ tr, mm: this.rowMM(tr, true) })) : [];
+    const ws = isT ? this.tblGrid(b) : null;
+    if (isT && !b.querySelector(":scope > colgroup")) this.tblSetCols(b, ws);
+    tip.style.display = "block";
+    const move = (e2) => {
+      const dx = (e2.clientX - x0) / sc, dy = (e2.clientY - y0) / sc;
+      const wantW = k === "s" ? null : Math.max(isT ? 24 * ws.length : 40, Math.min(pw, w0 + dx));
+      const f = k === "e" ? 1 : Math.max(0.2, (h0 + (k === "se" && wantW !== null ? (wantW - w0) * h0 / w0 : dy)) / h0);
+      if (wantW !== null) b.style.width = b.hasAttribute("data-float") ? (wantW / MM).toFixed(1) + "mm" : (wantW / pw * 100).toFixed(1) + "%";
+      if (k !== "e") {
+        if (isT) rows.forEach(r => { const mm = (r.mm || 6) * f; r.tr.style.height = Math.max(4, Math.round(mm * 2) / 2) + "mm"; });
+        else b.style.minHeight = Math.max(6, Math.round(h0 * f / MM)) + "mm";
+      }
+      const pct = Math.round(b.offsetWidth / pw * 100), hmm = Math.round(b.offsetHeight / MM);
+      tip.textContent = tx("Genişlik") + " %" + pct + " · " + tx("Yükseklik") + " " + hmm + " mm";
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move); target.removeEventListener("pointerup", up); target.removeEventListener("pointercancel", up);
+      tip.style.display = "none";
+      this.syncZones(); this.onSel();
+    };
+    target.addEventListener("pointermove", move); target.addEventListener("pointerup", up); target.addEventListener("pointercancel", up);
   }
   /** Seçili görselin (logo dahil) çevresine Word'deki gibi 8 tutamaçlı çerçeve çizer.
    *  Köşeler oranı koruyarak, kenarlar tek yönde boyutlandırır; sürüklerken boyut gösterilir.
@@ -486,7 +729,7 @@ export class EditorController extends AppCore {
   imgDrag(e, k, tip) {
     const img = this._img; if (!img) return;
     e.preventDefault(); e.stopPropagation();
-    const target = e.currentTarget; target.setPointerCapture(e.pointerId);
+    const target = e.currentTarget; try { target.setPointerCapture(e.pointerId); } catch (er) {}
     const r0 = img.getBoundingClientRect(), w0 = img.offsetWidth || 1, h0 = img.offsetHeight || 1;
     const z = r0.width / w0 || 1, x0 = e.clientX, y0 = e.clientY, ratio = h0 / w0;
     const block = img.closest("p,div,td,th,li,h1,h2,h3") || img.parentElement;

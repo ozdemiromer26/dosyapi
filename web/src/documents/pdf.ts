@@ -37,8 +37,8 @@ function loadFont(file: string): Promise<string> {
 
 function familyOf(css: string): Family {
   const first = css.split(",")[0].replace(/["']/g, "").trim().toLowerCase();
-  if (/courier|mono/.test(first)) return "Cousine";
-  if (/times|georgia|cambria|garamond|^serif/.test(first)) return "Tinos";
+  if (/courier|mono|consolas|lucida console/.test(first)) return "Cousine";
+  if (/times|georgia|cambria|garamond|constantia|book antiqua|palatino|bookman|^century$|schoolbook|^serif/.test(first)) return "Tinos";
   return "Arimo";
 }
 

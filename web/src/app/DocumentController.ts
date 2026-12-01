@@ -2,7 +2,7 @@
 // Belge üretimi: şablon doldurma, sayfalama, PDF, Word ve yazdırma.
 import { tx, LOC } from "../i18n";
 import { STATUS_LABEL } from "../domain/constants";
-import { geom, renderTpl, SLOT_ZOOM, esc, hasContent } from "../documents/template";
+import { geom, renderTpl, SLOT_ZOOM, esc, hasContent, tplNeeds } from "../documents/template";
 import { htmlToDocx } from "../documents/docx";
 import { cleanHtml } from "../documents/sanitize";
 import { alignPrintBands, printFrame } from "../documents/print";
@@ -21,12 +21,13 @@ export class DocumentController extends EditorController {
     this.syncZones(true);
     const name = (d.name || "").trim();
     if (!name) { this.toast(tx("Şablon adı zorunlu.")); return false; }
-    if (!(d.contexts || []).length) { this.toast(tx("En az bir kullanım yeri seçin.")); return false; }
-    const body = tplPayload({ ...d, name, header: this._zh.header || "", body: this._zh.body || "", footer: this._zh.footer || "" });
+    // Kullanım yerleri şablondaki değişkenlerden türetilir (elle seçilmez).
+    const contexts = tplNeeds(this._zh).contexts;
+    const body = tplPayload({ ...d, name, contexts, header: this._zh.header || "", body: this._zh.body || "", footer: this._zh.footer || "" });
     try {
       const saved = await this.api.put("/templates", body);
       await this.refresh();
-      this.setState({ tplDraft: { ...d, id: saved.id, name }, tplDirty: false });
+      this.setState({ tplDraft: { ...d, id: saved.id, name, contexts }, tplDirty: false });
       this.toast(tx("Şablon kaydedildi."));
       return true;
     } catch (e) { this.fail(e); return false; }
@@ -39,30 +40,36 @@ export class DocumentController extends EditorController {
     if (kind === "project") { const pr = this.state.projects.find(p => p.id === (d || {}).projectId), miss = pr ? this.authorMiss(pr) : []; if (miss.length) return this.toast(tx("Önce her meslek için bir müellif atayın: ") + miss.join(", ")); }
     this.setState({ gen: { kind, ...d, tplId: prefer || null }, notifOpen: false, sheet: null }); }
   genSubject(g) {
-    const s = this.state;
-    if (g.kind === "project") return (s.projects.find(p => p.id === g.projectId) || {}).name || "";
-    if (g.kind === "contractor") {
-      const ids = g.ids || (g.contractorId ? [g.contractorId] : []);
+    const s = this.state, parts = [];
+    const pr = g.projectId && s.projects.find(p => p.id === g.projectId);
+    if (pr) parts.push(pr.name);
+    if (g.kind === "contractor" || (g.contractorIds || []).length) {
+      const ids = g.kind === "contractor" ? (g.ids || (g.contractorId ? [g.contractorId] : [])) : g.contractorIds;
       const one = ids.length === 1 ? s.contractors.find(c => c.id === ids[0]) : null;
-      return one ? one.title : ids.length + tx(" müteahhit");
+      parts.push(one ? one.title : ids.length + tx(" müteahhit"));
     }
-    const ids = g.ids || [], pr = g.projectId && s.projects.find(p => p.id === g.projectId);
-    const one = ids.length === 1 ? s.authors.find(a => a.id === ids[0]) : null;
-    return one ? one.first + " " + one.last : ids.length + tx(" müellif") + (pr ? " · " + pr.name : "");
+    if (g.kind !== "contractor" && Array.isArray(g.ids)) {
+      const one = g.ids.length === 1 ? s.authors.find(a => a.id === g.ids[0]) : null;
+      parts.push(one ? one.first + " " + one.last : g.ids.length + tx(" müellif"));
+    }
+    return parts.join(" · ");
   }
   buildCtx(kind, d) {
     const s = this.state; d = d || {};
     const now = new Date(), A = (id) => s.authors.find(a => a.id === id);
     // Projede her atama bir satırdır (aynı kişi iki meslekte iki kez yer alır); _job o satırın mesleği.
     const assigned = (p) => (p.assignments || []).map(x => { const a = A(x.authorId); return a ? { ...a, _job: x.job } : null; }).filter(Boolean);
-    let project = null, authors = [], contractor = null, contractors = [];
-    if (kind === "project") { project = s.projects.find(p => p.id === d.projectId) || null; authors = project ? assigned(project) : []; }
-    if (kind === "authors") { authors = (d.ids || []).map(A).filter(Boolean); project = d.projectId ? (s.projects.find(p => p.id === d.projectId) || null) : null; }
-    if (kind === "contractor") {
-      // Çoklu seçim: ilk müteahhit tekil değişkenleri, tamamı "Müteahhitler" listesini doldurur.
-      contractors = (d.ids || (d.contractorId ? [d.contractorId] : [])).map(id => s.contractors.find(c => c.id === id)).filter(Boolean);
-      contractor = contractors[0] || null;
-    }
+    // Kayıtlar birleştirilebilir: proje + seçili müellif(ler) + müteahhit (ör. bir projenin mühendis
+    // müellifi için taahhütname). Seçim yoksa başlangıç türünün varsayılanı kullanılır.
+    const project = d.projectId ? (s.projects.find(p => p.id === d.projectId) || null) : null;
+    const jobIn = (id) => project ? (project.assignments || []).filter(x => x.authorId === id).map(x => x.job).join(", ") : "";
+    let authors = [];
+    if (kind !== "contractor" && Array.isArray(d.ids)) authors = d.ids.map(A).filter(Boolean).map(a => { const j = jobIn(a.id); return j ? { ...a, _job: j } : a; });
+    else if (kind === "project" && project) authors = assigned(project);
+    // Çoklu seçim: ilk müteahhit tekil değişkenleri, tamamı "Müteahhitler" listesini doldurur.
+    const cids = kind === "contractor" ? (d.ids || (d.contractorId ? [d.contractorId] : [])) : (d.contractorIds || []);
+    const contractors = cids.map(id => s.contractors.find(c => c.id === id)).filter(Boolean);
+    let contractor = contractors[0] || null;
     if (project && !contractor) contractor = s.contractors.find(c => c.id === project.contractorId) || { title: project.contractor };
     const pAuthors = project ? assigned(project) : authors;
     const mimar = pAuthors.find(a => /mimar/i.test(a._job || (a.jobs || []).join(" "))) || null;
@@ -83,6 +90,19 @@ export class DocumentController extends EditorController {
     put("yapiDenetim", { firma: firm ? firm.name : ((project && project.inspection) || ""), telefon: (firm && firm.phone) || "", yibf: (project && project.yibf) || "" });
     if (contractor) put("muteahhit", { unvan: contractor.title || "", yetkili: contractor.owner || "", yetkiliTc: contractor.ownerTc || "", yetkiNo: contractor.licence || "", sinif: contractor.rank || "", adres: contractor.address || "" });
     put("mimar", au(mimar)); put("muellif", au(authors[0]));
+    // Meslek müellifleri: belge penceresinde seçilen kişi (d.prof), yoksa projede o mesleğe atanan
+    // ilk müellif; proje yoksa seçili müelliflerden o mesleği olan.
+    const profs = (s.professions || []).slice();
+    pAuthors.forEach(a => { if (a._job && profs.indexOf(a._job) < 0) profs.push(a._job); });
+    profs.forEach(pf => {
+      const pick = (d.prof || {})[pf];
+      let a = pick ? A(pick) : null;
+      if (a) a = { ...a, _job: pf };
+      else if (pick === "") a = null; // "Atanmamış" seçildi: boş kalsın
+      else if (project) a = pAuthors.find(x => x._job === pf) || null;
+      else a = authors.find(x => (x.jobs || []).indexOf(pf) > -1) || null;
+      put("meslek[" + pf + "]", au(a));
+    });
     const o0 = owners[0] || {};
     put("arsaSahibi", { ad: o0.name || "", tc: o0.tc || "", telefon: o0.phone || "", adres: o0.address || "", hisse: o0.share || "" });
     put("vekil", { ad: proxy.name || "", tc: proxy.tc || "", telefon: proxy.phone || "", adres: proxy.address || "" });
@@ -188,7 +208,7 @@ export class DocumentController extends EditorController {
     const boxName = { left: "bottom-left", center: "bottom-center", right: "bottom-right" }[t.pageNoPos || "right"];
     const pn = t.pageNo ? "@" + boxName + '{content:"' + tx("Sayfa") + ' " counter(page) " / " counter(pages);font-family:Arial,sans-serif;font-size:9pt;color:#555}' : "";
     const seg = (h) => '<table class="pg"><thead><tr><td><div class="sh"></div></td></tr></thead><tfoot><tr><td><div class="sf"></div></td></tr></tfoot><tbody><tr><td>' + h + "</td></tr></tbody></table>";
-    const css = "@page{size:" + (t.size === "Letter" ? "letter" : t.size) + " " + g.or + ";margin:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;" + pn + "}html,body{margin:0;padding:0;background:#fff}body{font-family:" + t.font + ";font-size:" + t.fontSize + "pt;color:#111;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:100%;border-collapse:collapse}.pg>thead>tr>td,.pg>tfoot>tr>td,.pg>tbody>tr>td{padding:0;border:0}.brk{break-after:page;page-break-after:always;height:0}#H{position:fixed;top:0;left:0;right:0}#F{position:fixed;bottom:0;left:0;right:0}img{max-width:100%}@media screen{body{padding:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;max-width:" + g.w + "mm;box-sizing:border-box;margin:0 auto}#H,#F{position:static}.sh,.sf{display:none}}";
+    const css = "@page{size:" + (t.size === "Letter" ? "letter" : t.size) + " " + g.or + ";margin:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;" + pn + "}html,body{margin:0;padding:0;background:#fff}body{font-family:" + t.font + ";font-size:" + t.fontSize + "pt;color:#111;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:100%;border-collapse:collapse}.pg>thead>tr>td,.pg>tfoot>tr>td,.pg>tbody>tr>td{padding:0;border:0}[data-float]{position:absolute;z-index:2}.brk{break-after:page;page-break-after:always;height:0}#H{position:fixed;top:0;left:0;right:0}#F{position:fixed;bottom:0;left:0;right:0}img{max-width:100%}@media screen{body{padding:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;max-width:" + g.w + "mm;box-sizing:border-box;margin:0 auto}#H,#F{position:static}.sh,.sf{display:none}}";
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + esc(title) + "</title><style>" + css + "</style></head><body>" + (hH ? '<div id="H">' + H + "</div>" : "") + segs.map(seg).join('<div class="brk"></div>') + (hF ? '<div id="F">' + F + "</div>" : "") + "</body></html>";
   }
   /** Belgeyi görünmez alanda sayfalar ve her sayfayı metin olarak PDF'e yazar. */

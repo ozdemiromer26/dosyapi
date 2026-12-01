@@ -52,6 +52,8 @@ const ATTRIBUTES: &[&str] = &[
     "data-repeat",
     "data-pb",
     "data-sig",
+    "data-tb",
+    "data-float",
     "data-hdr",
     "data-band",
     "data-fc",
@@ -102,6 +104,8 @@ const STYLE_PROPERTIES: &[&str] = &[
     "width",
     "height",
     "min-width",
+    "min-height",
+    "box-sizing",
     "max-width",
     "vertical-align",
     "table-layout",
@@ -275,6 +279,18 @@ mod tests {
             out.contains("data:image/png") && out.contains("/api/v1/public/logo"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn keeps_text_box() {
+        let html = r#"<div data-tb="1" data-float="1" style="border:1px solid #444444;padding:6pt 8pt;width:60%;margin:6pt auto 6pt 0;box-sizing:border-box;min-height:20mm;background:#e9eefb"><p style="margin:0">Metin</p></div>"#;
+        let out = AmmoniaSanitizer::default().sanitize(html);
+        for part in ["data-tb=\"1\"", "data-float=\"1\"", "border:1px solid #444444", "box-sizing:border-box", "min-height:20mm", "width:60%", "background:#e9eefb"] {
+            assert!(out.contains(part), "{part} kayboldu: {out}");
+        }
+        // Serbest yerleşim yalnız data-float işaretiyle olur; konum stili arayüzü örtemesin diye düşer.
+        let out = AmmoniaSanitizer::default().sanitize(r#"<div data-tb="1" style="position:fixed;top:0;left:0;z-index:99">x</div>"#);
+        assert!(!out.contains("position") && !out.contains("z-index"), "{out}");
     }
 
     #[test]

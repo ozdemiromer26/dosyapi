@@ -41,6 +41,7 @@ export function Root({ v }: { v: Vals }) {
             {(v.genTpls || []).map((t: any, i95: number) => (<React.Fragment key={t?.id ?? t?.key ?? i95}>
               <button onClick={t.onPick} style={css(t.style)}>{t.name}</button>
             </React.Fragment>))}
+            {v.isDesktop && v.genPickers ? <GenPickers v={v} /> : null}
             {v.genNoTpl ? (<>
               <div style={css("display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--muted);font-weight:600;line-height:1.5")}>
                 <span>{v.T.buAlanIcinSablonYok}</span>
@@ -50,6 +51,7 @@ export function Root({ v }: { v: Vals }) {
               </div>
             </>) : null}
           </div>
+          {!v.isDesktop && v.genPickers ? <div style={css("flex:none;padding:8px 14px;border-bottom:1px solid var(--line2);max-height:38vh;overflow-y:auto")}><GenPickers v={v} /></div> : null}
           <div style={css("flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--soft3)")}>
             <div style={css("flex:none;display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line2);background:var(--card);flex-wrap:wrap")}>
               <span style={css("flex:1;min-width:120px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{v.genPaperLabel}</span>
@@ -107,5 +109,59 @@ export function Root({ v }: { v: Vals }) {
     <div style={css("position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:80;pointer-events:none;max-width:420px;background:var(--ink);color:var(--card);border-radius:11px;padding:12px 16px;font-size:13px;font-weight:600;line-height:1.45;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:popIn .2s ease")}>{v.toast}</div>
   </>) : null}
 </div></>
+  );
+}
+
+/** Belge penceresi: şablonun kullanım yerlerine göre belgeye girecek kayıtlar (proje, müellif, müteahhit). */
+function GenPickers({ v }: { v: any }) {
+  const T = v.T;
+  const lab = "font-size:11px;font-weight:800;letter-spacing:.5px;color:var(--muted);padding:0 2px";
+  const sel = "width:100%;height:36px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 8px;font-size:13px;font-weight:600;color:var(--ink)";
+  const link = "border:none;background:none;padding:0;font-size:12px;font-weight:700;color:var(--brandink);cursor:pointer";
+  return (
+    <div style={css("display:flex;flex-direction:column;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line2)")}>
+      <div style={css(lab)}>{T.belgeyeGirecekKayitlar}</div>
+      {v.genShowProject ? (
+        <label style={css("display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)")}>{T.genProje}
+          <select value={v.genProjectVal} onChange={v.onGenProject} style={css(sel)}>
+            {(v.genProjectOpts || []).map((o: any) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      ) : null}
+      {(v.genProfPick || []).map((pp: any) => (
+        <label key={pp.prof} style={css("display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)")}>{pp.label}
+          <select value={pp.val} onChange={pp.onChange} style={css(sel)}>
+            {pp.opts.map((o: any) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      ))}
+      {v.genShowAuthors ? (
+        <div style={css("display:flex;flex-direction:column;gap:4px")}>
+          <div style={css("display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--muted)")}>
+            <span style={css("flex:1")}>{T.muellifler}</span>
+            <button onClick={v.genAuthorsAll} style={css(link)}>{T.genTumu}</button>
+            <button onClick={v.genAuthorsNone} style={css(link)}>{T.hicbiri}</button>
+          </div>
+          {v.genNoAuthors ? <div style={css("font-size:12px;color:var(--muted);font-weight:600")}>{T.muellifYok}</div> : null}
+          {(v.genAuthors || []).map((a: any) => (
+            <button key={a.id} onClick={a.onToggle} aria-pressed={a.on} style={css("display:flex;align-items:center;gap:8px;width:100%;padding:6px 6px;border:none;border-radius:7px;background:" + (a.on ? "var(--tint)" : "transparent") + ";cursor:pointer;text-align:left")}>
+              <span style={css(a.boxStyle)}>{a.mark}</span>
+              <span style={css("flex:1;min-width:0")}>
+                <span style={css("display:block;font-size:13px;font-weight:700;color:var(--ink)")}>{a.name}</span>
+                <span style={css("display:block;font-size:11.5px;font-weight:600;color:var(--muted)")}>{a.job}</span>
+              </span>
+            </button>
+          ))}
+          <div style={css("font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.4")}>{v.genAuthorHint}</div>
+        </div>
+      ) : null}
+      {v.genShowContractor ? (
+        <label style={css("display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:700;color:var(--muted)")}>{T.muteahhit}
+          <select value={v.genContractorVal} onChange={v.onGenContractor} style={css(sel)}>
+            {(v.genContractorOpts || []).map((o: any) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </label>
+      ) : null}
+    </div>
   );
 }

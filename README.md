@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Sürüm 0.1.2" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.1.2-1E4FD8">
+  <img alt="Sürüm 0.1.3" src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-0.1.3-1E4FD8">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.95%2B-0E1B3D?logo=rust&logoColor=white">
   <img alt="React" src="https://img.shields.io/badge/React-TypeScript-1E4FD8?logo=react&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-g%C3%B6m%C3%BCl%C3%BC-0E1B3D?logo=sqlite&logoColor=white">
@@ -57,8 +57,9 @@ servisi yoktur, sunucu ve arayüz tek bir ikili dosyadadır. Arayüz telefonda v
 - **Canlı güncelleme:** başka bir oturumda yapılan değişiklik sayfa yenilenmeden görünür (uygulamada ve Sistem Paneli'nde)
 
 **Belge üretimi**
-- Word benzeri şablon düzenleyici: tablolar, görseller, üst/alt bilgi, sayfa numarası
-- Değişkenler (proje adı, müellifler, arsa sahipleri…) belge oluşturulurken dolar; boyut ve renkleri ayarlanabilir
+- Word benzeri şablon düzenleyici: tablolar, metin kutusu, görseller, üst/alt bilgi, sayfa numarası; tutamaçlarla boyutlandırma ve taşıma
+- Değişkenler (proje adı, her meslekten müellif, müteahhit, arsa sahipleri…) belge oluşturulurken dolar; boyut ve renkleri ayarlanabilir
+- Şablonun hangi kayıtlara bağlı olduğu (proje, müellif, müteahhit) içindeki değişkenlerden kendiliğinden belirlenir
 - Metni seçilebilir PDF, gerçek Word (.docx) ve yazdırma çıktısı
 - Şantiye panosu ve QR kod
 

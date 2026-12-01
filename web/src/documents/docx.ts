@@ -217,6 +217,34 @@ class Part {
     return xml + "</w:tbl>";
   }
 
+  /** Metin kutusu (`data-tb`): Word'de tek hücreli tablo. Genişlik, hizalama (kenar boşluğu `auto`),
+   *  kenarlık, dolgu, iç boşluk ve en az yükseklik aktarılır; içerik normal paragraflardır. */
+  private textBox(el: HTMLElement, ctx: Ctx): string {
+    const st = el.style;
+    const pct = /^([\d.]+)%$/.exec(st.width || "")?.[1];
+    const fl = el.hasAttribute("data-float"), wPt = pct ? null : lengthPt(st.width, ctx.basePt);
+    const total = Math.max(400, Math.round(pct ? (ctx.widthDxa * Math.min(100, parseFloat(pct))) / 100 : wPt ? Math.min(ctx.widthDxa, wPt * 20) : ctx.widthDxa));
+    const jc = st.marginLeft === "auto" && st.marginRight === "auto" ? "center" : st.marginLeft === "auto" ? "right" : "left";
+    const pad = (v: string) => Math.round((lengthPt(v, ctx.basePt) ?? 0) * 20);
+    const mar = `<w:tblCellMar><w:top w:w="${pad(st.paddingTop)}" w:type="dxa"/><w:left w:w="${pad(st.paddingLeft)}" w:type="dxa"/><w:bottom w:w="${pad(st.paddingBottom)}" w:type="dxa"/><w:right w:w="${pad(st.paddingRight)}" w:type="dxa"/></w:tblCellMar>`;
+    const borders = ["top", "left", "bottom", "right"].map((s) => this.border(el, s, s)).join("");
+    const shade = hex(st.backgroundColor);
+    const height = lengthPt(st.minHeight, ctx.basePt);
+    const inner: Ctx = { ...ctx, run: styled(el, ctx), widthDxa: Math.max(total - pad(st.paddingLeft) - pad(st.paddingRight), 200), list: undefined };
+    const tcPr = `<w:tcW w:w="${total}" w:type="dxa"/>` + (borders ? `<w:tcBorders>${borders}</w:tcBorders>` : "") + (shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>` : "");
+    return (
+      `<w:tbl><w:tblPr>${fl ? this.floatPr(el, ctx) : ""}<w:tblW w:w="${total}" w:type="dxa"/>${fl ? "" : `<w:jc w:val="${jc}"/>`}<w:tblLayout w:type="fixed"/>${mar}</w:tblPr><w:tblGrid><w:gridCol w:w="${total}"/></w:tblGrid>` +
+      `<w:tr>${height ? `<w:trPr><w:trHeight w:val="${Math.round(height * 20)}" w:hRule="atLeast"/></w:trPr>` : ""}<w:tc><w:tcPr>${tcPr}</w:tcPr>${this.blocks(el, inner) || "<w:p/>"}</w:tc></w:tr></w:tbl>`
+    );
+  }
+
+  /** "Metnin önünde" metin kutusu: Word'de yüzen tablo. Konum, ardından gelen paragrafa (çapa)
+   *  ve kenar boşluğuna göre verilir; düzenleyicideki sol/üst boşlukla aynı ölçü. */
+  private floatPr(el: HTMLElement, ctx: Ctx): string {
+    const tw = (v: string) => Math.round((lengthPt(v, ctx.basePt) ?? 0) * 20);
+    return `<w:tblpPr w:leftFromText="0" w:rightFromText="0" w:topFromText="0" w:bottomFromText="0" w:vertAnchor="text" w:horzAnchor="margin" w:tblpX="${Math.max(0, tw(el.style.marginLeft))}" w:tblpY="${tw(el.style.marginTop)}"/><w:tblOverlap w:val="overlap"/>`;
+  }
+
   private list(el: HTMLElement, ctx: Ctx): string {
     const level = ctx.list ? Math.min(ctx.list.level + 1, 2) : 0;
     let numId = this.pkg.bulletId;
@@ -243,6 +271,13 @@ class Part {
           flush();
           // Word'de iki tablo arasına ve tablodan sonra paragraf gerekir.
           out += this.table(el as HTMLTableElement, ctx) + '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr></w:p>';
+          continue;
+        }
+        if (el.tagName === "DIV" && el.hasAttribute("data-tb")) {
+          flush();
+          // Satır içi kutudan sonra boşluk paragrafı; yüzen kutunun ardına 1 pt'lik çapa paragrafı
+          // (Word yüzen tabloyu bir paragrafa bağlar, art arda tablolar birleşmesin).
+          out += this.textBox(el, ctx) + (el.hasAttribute("data-float") ? '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>' : '<w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr></w:p>');
           continue;
         }
         if (el.tagName === "UL" || el.tagName === "OL") {

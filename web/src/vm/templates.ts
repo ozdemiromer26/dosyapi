@@ -2,12 +2,17 @@
 // Görünüm modeli: templates
 import type { Ctx, Vals } from "./types";
 import { LOC, tx } from "../i18n";
-import { BC_COLORS, COLORS, FC_COLORS, FONTS, HL_COLORS, PAGE_SIZES, SH_COLORS, SIZES, TPL_CTX } from "../domain/constants";
+import { BC_COLORS, COLORS, FC_COLORS, FONTS, FONT_OPTS, HL_COLORS, PAGE_SIZES, SH_COLORS, SIZES, TPL_CTX } from "../domain/constants";
 import { ICONS, RBI, TBI } from "../ui/icons";
 import { tplPayload } from "../api/mappers";
-import { LISTS, LISTTBL, PB_HTML, REP_DIV, SIG, TABLE, V, VAR_GROUPS, blankTpl, geom } from "../documents/template";
+import { LISTS, LISTTBL, PB_HTML, REP_DIV, SIG, TABLE, TEXTBOX, V, blankTpl, geom, tplNeeds, varGroupsFor } from "../documents/template";
 /*IMPORTS*/
 
+// Yan yana açılan (kademeli) menü satırı ve sütunu: Değişken ekle ve Liste ekle menüleri.
+const rowSt = (on) => "display:flex;align-items:center;gap:9px;width:100%;min-height:30px;padding:4px 9px;border:none;border-radius:7px;font-size:12px;font-weight:" + (on ? "700" : "600") + ";cursor:pointer;text-align:left;white-space:nowrap;" + (on ? "background:var(--tint);color:var(--brandink)" : "background:transparent;color:var(--ink)");
+const colSt = (i, w = 200) => "display:flex;flex-direction:column;gap:1px;width:" + w + "px;flex:none;max-height:340px;overflow-y:auto" + (i ? ";border-left:1px solid var(--line2);padding-left:4px" : "");
+/** Üzerine gelince kısa gecikmeyle açılan satır: imleç çapraz geçerken başka satıra atlamaz. */
+const casRow = (app, label, on, pick) => ({ label, style: rowSt(on), onClick: () => { clearTimeout(app._vpT); pick(); }, onEnter: () => { clearTimeout(app._vpT); app._vpT = setTimeout(pick, 160); }, onLeave: () => clearTimeout(app._vpT) });
 export function buildTemplates(c: Ctx): () => Vals {
   const app = c.app;
   const { contentW, isDesktop, s, tabStyle } = c; /*TOP*/
@@ -19,7 +24,7 @@ export function buildTemplates(c: Ctx): () => Vals {
     const tplCards = s.templates.map(t => ({
       id: t.id, name: t.name, icon: ICONS.templates(),
       meta: t.size + " · " + (t.orient === "landscape" ? tx("Yatay") : tx("Dikey")) + (t.updated ? " · " + t.updated : ""),
-      ctxChips: (t.contexts || []).map(c => ({ label: ctxLabel(c) })),
+      ctxChips: tplNeeds(t).contexts.map(c => ({ label: ctxLabel(c) })),
       onEdit: () => app.openTpl(t),
       onDup: () => app.act(() => app.api.put("/templates", tplPayload({ ...t, id: "", name: t.name + tx(" (kopya)") })), tx("Şablon kopyalandı.")),
       onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "template", obj: t } }),
@@ -28,17 +33,19 @@ export function buildTemplates(c: Ctx): () => Vals {
     app._sh = app._sh || {};
     let tplVals = {};
     if (dr) {
-      const ctxs = dr.contexts || [];
+      // Bağlı kayıtlar ve kullanım yerleri şablondaki değişkenlerden türetilir.
+      const need = tplNeeds(app._zh && app._zh.body != null ? app._zh : dr), ctxs = need.contexts;
+      const vGroups = varGroupsFor(s.professions);
       const g = geom(dr), px = (mm) => Math.round(mm * 3.7795), ms = s.vw < 700 ? 0.45 : 1;
       const sideBeside = contentW >= 900;
       const editorW = sideBeside ? contentW - 334 : contentW;
       const vq = (s.varQ || "").trim().toLocaleLowerCase(LOC());
-      const okCtx = (arr) => arr.some(c => ctxs.indexOf(c) > -1);
+      const okCtx = (_arr) => true; // tüm değişkenler her şablonda kullanılabilir
       const setDr = (patch) => app.setState(st => ({ tplDraft: { ...st.tplDraft, ...(typeof patch === "function" ? patch(st.tplDraft) : patch) }, tplDirty: true }));
       const vOpen = s.varOpen || {};
       const chev = (on) => "flex:none;width:12px;font-size:11px;color:var(--muted);display:inline-block;transition:transform .15s ease;transform:rotate(" + (on ? "90deg" : "0deg") + ")";
       const togV = (id) => () => app.setState(st => ({ varOpen: { ...(st.varOpen || {}), [id]: !(st.varOpen || {})[id] } }));
-      const varGroupsRaw = VAR_GROUPS.filter(gr => okCtx(gr.ctx)).map(gr => ({
+      const varGroupsRaw = vGroups.map(gr => ({
         id: gr.id, label: tx(gr.label),
         items: gr.items.filter(it => !vq || tx(it[1]).toLocaleLowerCase(LOC()).indexOf(vq) > -1 || tx(gr.label).toLocaleLowerCase(LOC()).indexOf(vq) > -1).map(it => ({ label: tx(it[1]), onInsert: () => app.insertVar(it[0]) })),
       })).filter(gr => gr.items.length);
@@ -70,21 +77,15 @@ export function buildTemplates(c: Ctx): () => Vals {
         tplIsEdit: !isPrev, tplIsPreview: isPrev,
         tplModeEditStyle: segBtn(!isPrev), tplModePrevStyle: segBtn(isPrev),
         tplModeEdit: () => app.setState({ tplMode: "edit" }),
-        tplModePreview: () => app.setState({ tplMode: "preview", edPop: null, edInTable: false, edImg: false }),
+        tplModePreview: () => app.setState({ tplMode: "preview", edPop: null, edInTable: false, edInBox: false, edImg: false }),
         tplDirty: !!s.tplDirty,
         onTplName: (e) => setDr({ name: e.target.value }),
-        tplCtxOpen: s.rbMenu === "ctx",
-        tplCtxMenu: () => app.setState(st => ({ rbMenu: st.rbMenu === "ctx" ? null : "ctx" })),
-        tplCtxSummary: (() => { const sel = TPL_CTX.filter(c => ctxs.indexOf(c[0]) > -1).map(c => tx(c[1])); return sel.length ? sel.join(", ") : tx("Seçim yok"); })(),
-        tplCtxCount: TPL_CTX.filter(c => ctxs.indexOf(c[0]) > -1).length, tplCtxCountShow: TPL_CTX.filter(c => ctxs.indexOf(c[0]) > -1).length > 1,
-        tplCtxBtnStyle: "display:flex;align-items:center;gap:8px;height:36px;width:" + (s.vw < 700 ? "100%" : "300px") + ";max-width:100%;min-width:0;padding:0 10px 0 12px;border-radius:8px;border:1px solid " + (s.rbMenu === "ctx" ? "var(--pri,#2a3180)" : "var(--line)") + ";background:var(--card);font-size:13px;font-weight:700;cursor:pointer;color:" + (ctxs.length ? "var(--ink)" : "var(--muted)"),
-        tplCtxAllLabel: TPL_CTX.every(c => ctxs.indexOf(c[0]) > -1) ? tx("Seçimi temizle") : tx("Tümünü seç"),
-        tplCtxAll: () => setDr(() => ({ contexts: TPL_CTX.every(c => ctxs.indexOf(c[0]) > -1) ? [] : TPL_CTX.map(c => c[0]) })),
-        tplCtxOpts: TPL_CTX.map(c => { const on = ctxs.indexOf(c[0]) > -1; return {
-          on: on ? "true" : "false", label: tx(c[1]), mark: on ? "✓" : "", boxStyle: cbox(on),
-          rowStyle: "display:flex;align-items:center;gap:9px;height:36px;width:100%;padding:0 12px 0 8px;border:none;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;text-align:left;" + (on ? "background:var(--tint);color:var(--brandink)" : "background:transparent;color:var(--ink)"),
-          onToggle: () => setDr(d0 => { const cs = d0.contexts || []; return { contexts: cs.indexOf(c[0]) > -1 ? cs.filter(x => x !== c[0]) : [...cs, c[0]] }; }),
-        }; }),
+        tplNeedChips: need.generic ? [{ label: tx("Genel (kayıt gerekmez)"), main: true }] : [
+          ...(need.project ? [{ label: tx("Proje"), main: true }] : []),
+          ...need.profs.map(p => ({ label: tx(p) + " " + tx("müellifi") })),
+          ...(need.author ? [{ label: tx("Müellif (seçilen)") }] : []),
+          ...(need.contractor ? [{ label: tx("Müteahhit") }] : []),
+        ],
         tplSampleOpts: sampleOpts, tplSampleVal: sampleVal, onTplSample: (e) => app.setState({ tplSample: e.target.value }),
         tplPrevRef: app.slotRef("tplPrev"), zWrapTpl: app.zoomWrapRef("tpl"),
         noVarHits: !varGroups.length, hasListDefs: listDefs.length > 0,
@@ -132,14 +133,14 @@ export function buildTemplates(c: Ctx): () => Vals {
         pgSizes: Object.keys(PAGE_SIZES).map(k => ({ label: k, style: optChip(dr.size === k), onPick: () => setDr({ size: k }) })),
         pgOrients: [["portrait", "Dikey"], ["landscape", "Yatay"]].map(o => ({ label: tx(o[1]), style: optChip((dr.orient || "portrait") === o[0]), onPick: () => setDr({ orient: o[0] }) })),
         onMargin: (e) => { const k = { mgT: "t", mgR: "r", mgB: "b", mgL: "l" }[e.target.name]; const v = Math.max(0, Math.min(60, parseFloat(e.target.value) || 0)); setDr(d0 => ({ margins: { ...(d0.margins || {}), [k]: v } })); },
-        fontOpts: FONTS.map(f => ({ id: f[0], label: f[1] })), onTplFont: (e) => setDr({ font: e.target.value }),
+        fontOpts: FONT_OPTS(), onTplFont: (e) => setDr({ font: e.target.value }),
         onTplSize: (e) => setDr({ fontSize: +e.target.value }), tplSizeVal: String(dr.fontSize || 12),
         togglePageNo: () => setDr(d0 => ({ pageNo: !d0.pageNo })),
         pnTrackStyle: "width:40px;height:22px;flex:none;border-radius:999px;padding:2px;display:flex;align-items:center;transition:background .18s ease;" + (dr.pageNo ? "justify-content:flex-end;background:var(--pri,#2a3180);border:1px solid var(--pri,#2a3180)" : "justify-content:flex-start;background:var(--soft3);border:1px solid var(--line)"),
         pnKnobStyle: "width:16px;height:16px;border-radius:50%;display:block;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28)",
         pnPos: [["left", "Sol"], ["center", "Orta"], ["right", "Sağ"]].map(o => ({ label: tx(o[1]), style: optChip((dr.pageNoPos || "right") === o[0]), onPick: () => setDr({ pageNoPos: o[0] }) })),
         ...(() => {
-          const f = s.fmt || {}, M = s.rbMenu, inT = !!s.edInTable && !isPrev, inI = !!s.edImg && !isPrev;
+          const f = s.fmt || {}, M = s.rbMenu, inT = !!s.edInTable && !isPrev, inI = !!s.edImg && !isPrev, inB = !!s.edInBox && !isPrev;
           const SBs = "height:28px;min-width:28px;padding:0 5px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px;flex:none;font-size:13px;color:var(--ink);";
           const tg = (on, extra) => SBs + (on ? "background:var(--tint);border:1px solid var(--tintline);color:var(--brandink);" : "background:transparent;border:1px solid transparent;") + (extra || "");
           const mn = (id) => () => app.setState(st => ({ rbMenu: st.rbMenu === id ? null : id, rbGrid: null }));
@@ -148,7 +149,7 @@ export function buildTemplates(c: Ctx): () => Vals {
           const mk = (on) => on ? "✓" : "";
           const nf = (x) => Number(x).toLocaleString(LOC());
           const tabsAll = (isPrev ? [["layout", "Sayfa Düzeni"]] : [["home", "Giriş"], ["insert", "Ekle"], ["vars", "Değişkenler"], ["layout", "Sayfa Düzeni"]])
-            .concat(inT ? [["tdesign", "Tablo Tasarımı", 1], ["tlayout", "Tablo Düzeni", 1]] : []).concat(inI ? [["img", "Görsel Biçimi", 1]] : []);
+            .concat(inT ? [["tdesign", "Tablo Tasarımı", 1], ["tlayout", "Tablo Düzeni", 1]] : []).concat(inI ? [["img", "Görsel Biçimi", 1]] : []).concat(inB ? [["tbox", "Metin Kutusu", 1]] : []);
           const tab = tabsAll.some(t => t[0] === s.rbTab) ? s.rbTab : tabsAll[0][0];
           const canU = !!(app._hs && app._hi > 0) || !!app._ht, canR = !!(app._hs && app._hi < app._hs.length - 1);
           const qs = (on) => SBs + "background:transparent;border:1px solid transparent;" + (on ? "" : "opacity:.35;pointer-events:none");
@@ -171,7 +172,7 @@ export function buildTemplates(c: Ctx): () => Vals {
             undoStyle: qs(canU), redoStyle: qs(canR), ri: RBI(),
             rbTabs: tabsAll.map(t => { const on = t[0] === tab; return { label: tx(t[1]), onPick: () => app.setState({ rbTab: t[0], rbMenu: null }),
               style: "height:32px;padding:0 14px;border-radius:8px 8px 0 0;font-size:12.5px;font-weight:" + (on ? "800" : "700") + ";cursor:pointer;white-space:nowrap;flex:none;margin-bottom:-1px;" + (t[2] ? "color:var(--brandink);border-top:2px solid var(--brandink);" : "border-top:2px solid transparent;") + (on ? "background:var(--card);border-left:1px solid var(--line);border-right:1px solid var(--line);border-bottom:1px solid var(--card);" + (t[2] ? "" : "color:var(--brandink);") : "background:transparent;border-left:1px solid transparent;border-right:1px solid transparent;border-bottom:1px solid transparent;" + (t[2] ? "" : "color:var(--muted);")) }; }),
-            rbHome: tab === "home", rbInsert: tab === "insert", rbVars: tab === "vars", rbLayout: tab === "layout", rbTD: tab === "tdesign", rbTL: tab === "tlayout", rbImg: tab === "img",
+            rbHome: tab === "home", rbInsert: tab === "insert", rbVars: tab === "vars", rbLayout: tab === "layout", rbTD: tab === "tdesign", rbTL: tab === "tlayout", rbImg: tab === "img", rbBox: tab === "tbox",
             fmtFont: f.font || "", fmtSize: f.size || "", rbSizes: sizesCur.map(v => ({ v })),
             rbFont: (e) => { const v = e.target.value; if (v) app.edExec("fontName", v); },
             rbSize: (e) => { const v = e.target.value; if (v) app.edFontSize(v); },
@@ -197,13 +198,78 @@ export function buildTemplates(c: Ctx): () => Vals {
             mnSig: mn("sig"), mSig: M === "sig",
             sigOpts: [["right", "Sağa imza"], ["left", "Sola imza"], ["two", "İki imza"]].map(o => ({ label: tx(o[1]), mark: "", onPick: close(() => app.edInsert(SIG(o[0], tx("Ad Soyad") + "<br>" + tx("İmza")), true)) })),
             tbHr: () => app.edInsert('<hr style="border:none;border-top:1px solid #444;margin:10px 0">', true),
-            varQ: s.varQ || "", onVarQ: (e) => app.setState({ varQ: e.target.value, rbMenu: "q" }), onVarFocus: () => app.setState({ rbMenu: "q" }),
-            mQ: M === "q" && !!vq, varHits: vqHits, noVarHits: !!vq && !vqHits.length,
-            varDD: VAR_GROUPS.filter(gr => okCtx(gr.ctx)).map(gr => { const open = M === "v:" + gr.id; return {
-              label: tx(gr.short || gr.label), up: tx(gr.label).toLocaleUpperCase(LOC()), count: gr.items.length, open, onMenu: mn("v:" + gr.id),
-              btnStyle: "height:28px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;" + (open ? "background:var(--tint);border:1px solid var(--tintline);color:var(--brandink)" : "background:var(--card);border:1px solid var(--line);color:var(--ink)"),
-              items: gr.items.map(it => ({ label: tx(it[1]), onInsert: close(() => app.insertVar(it[0])) })),
-            }; }),
+            tbTextBox: () => { app.insertTextBox(TEXTBOX()); app.setState({ rbTab: "tbox", rbMenu: null }); },
+            boxBorders: [["none", "Yok"], ["thin", "İnce"], ["thick", "Kalın"]].map(o => ({ label: tx(o[1]), style: tg((f.boxBorder || "thin") === o[0], "font-size:12px;font-weight:700;padding:0 9px;border:1px solid var(--line)"), onPick: () => app.boxOp("border", o[0]) })),
+            boxWraps: [[false, "Metinle aynı satırda"], [true, "Metnin önünde"]].map(o => ({ label: tx(o[1]), style: tg(!!f.boxFloat === o[0], "font-size:12px;font-weight:700;padding:0 9px;border:1px solid var(--line)"), onPick: () => app.boxOp("float", o[0]) })),
+            boxAligns: [["left", "Sola"], ["center", "Ortala"], ["right", "Sağa"]].map(o => ({ label: tx(o[1]), style: tg((f.boxAlign || "left") === o[0], "font-size:12px;font-weight:700;padding:0 9px;border:1px solid var(--line)"), onPick: () => app.boxOp("align", o[0]) })),
+            boxWidths: [33, 50, 75, 100].map(p => ({ label: "%" + p, style: tg(f.boxW === p, "font-size:12px;font-weight:700;padding:0 9px;border:1px solid var(--line)"), onPick: () => app.boxOp("width", p + "%") })),
+            mnBxC: mn("bxc"), mBxC: M === "bxc", bxColors: BC_COLORS.map(c => sw(c, () => app.boxOp("bcolor", c))),
+            mnBxS: mn("bxs"), mBxS: M === "bxs", bxShades: SH_COLORS.map(c => sw(c, () => app.boxOp("shade", c))), rbBxShNone: close(() => app.boxOp("shade", "none")),
+            tbBoxDel: () => app.boxOp("del"),
+            varQ: s.varQ || "", onVarQ: (e) => app.setState({ varQ: e.target.value }), onVarFocus: () => app.setState({ rbMenu: "q" }),
+            mQ: !!vq, noVq: !vq, varHits: vqHits.map(h => ({ ...h, onInsert: close(h.onInsert) })), noVarHits: !!vq && !vqHits.length,
+            // Değişkenler tek düğmede: arama kutusu en üstte, altında yan yana açılan hiyerarşik
+            // sütunlar (kategori › alt grup › alanlar). Üzerine gelince kısa gecikmeyle açılır,
+            // böylece imleç çapraz geçerken başka kategoriye atlamaz; tıklama hemen açar.
+            ...(() => {
+              const G = (id) => vGroups.find(g => g.id === id);
+              const leaf = (g, label?) => g ? { id: g.id, label: label || tx(g.short || g.label), head: tx(g.label), items: g.items } : null;
+              const profGs = vGroups.filter(g => g.prof);
+              const tree = [
+                { ...leaf(G("genel"), tx("Genel")), id: "c:genel" },
+                { id: "c:proje", label: tx("Proje"), children: [leaf(G("proje"), tx("Proje bilgileri")), leaf(G("yapiDenetim")), leaf(G("arsaSahibi")), leaf(G("vekil"))].filter(Boolean) },
+                { id: "c:kisi", label: tx("Kişiler"), children: [
+                  profGs.length ? { id: "c:meslek", label: tx("Meslek müellifleri"), children: profGs.map(g => ({ ...leaf(g, g.prof), head: g.prof + " " + tx("müellifi") })) } : null,
+                  leaf(G("muellif"), tx("Seçilen müellif")), leaf(G("muteahhit")),
+                ].filter(Boolean) },
+              ];
+              const path = s.varPath || [];
+              const setPath = (d, id) => { if (path[d] === id && path.length === d + 1) return; app.setState({ varPath: path.slice(0, d).concat(id) }); };
+              const plus = "font-size:10px;font-weight:800;color:var(--brandink);border:1px solid var(--tintline);border-radius:5px;padding:1px 6px";
+              const cols = [];
+              let level = tree, d = 0;
+              while (level) {
+                const dd = d, sel = level.find(n => n.id === path[dd]);
+                cols.push({ head: "", rows: level.map(n => ({
+                  label: n.label, mark: "›", markStyle: "font-size:13px;color:var(--muted)", style: rowSt(n === sel),
+                  onClick: () => { clearTimeout(app._vpT); setPath(dd, n.id); },
+                  onEnter: () => { clearTimeout(app._vpT); app._vpT = setTimeout(() => setPath(dd, n.id), 160); },
+                  onLeave: () => clearTimeout(app._vpT),
+                })) });
+                if (!sel) break;
+                if (sel.children) { level = sel.children; d++; continue; }
+                cols.push({ head: (sel.head || sel.label).toLocaleUpperCase(LOC()), rows: sel.items.map(it => ({ label: tx(it[1]), mark: "+", markStyle: plus, style: rowSt(false), onClick: close(() => app.insertVar(it[0])), onEnter: undefined, onLeave: undefined })) });
+                break;
+              }
+              const vOpenM = M === "v";
+              return {
+                varMenuOpen: vOpenM, varCols: cols.map((c, i) => ({ ...c, colStyle: colSt(i) })),
+                onVarMenu: () => app.setState(st => ({ rbMenu: st.rbMenu === "v" ? null : "v", rbGrid: null, varPath: [], varQ: "" })),
+                varBtnStyle: vOpenM ? "background:var(--tint);color:var(--brandink)" : "",
+              };
+            })(),
+            // Listeler de tek düğmede: kategori › liste › tablo / tekrarlı bölge / satır alanları.
+            ...(() => {
+              const has = (k) => listDefs.some(l => l.key === k);
+              const cats = [{ id: "c:proje", label: tx("Proje"), keys: ["denetciler", "arsaSahipleri"] }, { id: "c:kisi", label: tx("Kişiler"), keys: ["muellifler", "muteahhitler"] }]
+                .map(c => ({ ...c, keys: c.keys.filter(has) })).filter(c => c.keys.length);
+              const lp = s.listPath || [];
+              const setLp = (d, id) => { if (lp[d] === id && lp.length === d + 1) return; app.setState({ listPath: lp.slice(0, d).concat(id) }); };
+              const cat = cats.find(c => c.id === lp[0]);
+              const cols = [{ rows: cats.map(c => casRow(app, c.label, c === cat, () => setLp(0, c.id))) }];
+              let sel = null;
+              if (cat) {
+                const L = listDefs.find(l => l.key === lp[1] && cat.keys.indexOf(l.key) > -1);
+                cols.push({ rows: cat.keys.map(k => { const l = listDefs.find(x => x.key === k); return casRow(app, l.label, l === L, () => setLp(1, k)); }) });
+                if (L) sel = { ...L, onTableC: () => { L.onTable(); if (((s.tbCols || {})[L.key] || []).length) app.setState({ rbMenu: null }); }, onRepeatC: close(L.onRepeat), fields: L.fields.map(f => ({ ...f, onInsert: close(f.onInsert) })) };
+              }
+              const open = M === "lists";
+              return {
+                listMenuOpen: open, listCols: cols.map((c, i) => ({ ...c, colStyle: colSt(i, 170) })), listSel: sel,
+                onListMenu: () => app.setState(st => ({ rbMenu: st.rbMenu === "lists" ? null : "lists", rbGrid: null, listPath: [] })),
+                listBtnStyle: open ? "background:var(--tint);color:var(--brandink)" : "",
+              };
+            })(),
             listDD: listDefs.map(l => ({ ...l, menuOpen: M === "l:" + l.key, onMenu: mn("l:" + l.key), onTableC: () => { l.onTable(); if (((s.tbCols || {})[l.key] || []).length) app.setState({ rbMenu: null }); }, onRepeatC: close(l.onRepeat) })),
             mnMg: mn("mg"), mMg: M === "mg",
             mgPresets: [["Normal", 25.4, 25.4], ["Dar", 12.7, 12.7], ["Orta", 25.4, 19.1], ["Geniş", 25.4, 50.8]].map(p => ({ label: tx(p[0]), sub: nf(p[1]) + " × " + nf(p[2]) + " mm", mark: mk(mg.t === p[1] && mg.b === p[1] && mg.l === p[2] && mg.r === p[2]), onPick: close(() => setDr({ margins: { t: p[1], b: p[1], l: p[2], r: p[2] } })) })),
@@ -235,7 +301,7 @@ export function buildTemplates(c: Ctx): () => Vals {
     let genVals = { genOpen: false };
     const gen = s.gen;
     if (gen) {
-      const gt = s.templates.filter(t => (t.contexts || []).indexOf(gen.kind) > -1);
+      const gt = s.templates.filter(t => tplNeeds(t).contexts.indexOf(gen.kind) > -1);
       const gcur = gt.find(t => t.id === gen.tplId) || gt[0] || null;
       const gctx = app.buildCtx(gen.kind, gen), subj = app.genSubject(gen);
       app._sh.genPaper = gcur ? app.paperHtml(gcur, gctx) : "";
@@ -254,7 +320,46 @@ export function buildTemplates(c: Ctx): () => Vals {
         genPaperRef: app.slotRef("genPaper"), genZoom: String(Math.min(1, Math.max(0.3, availW / pw))),
         genBodyStyle: "flex:1;min-height:0;display:flex;" + (isDesktop ? "flex-direction:row" : "flex-direction:column"),
         genSideStyle: isDesktop ? "width:260px;flex:none;border-right:1px solid var(--line2);padding:14px;display:flex;flex-direction:column;gap:4px;overflow-y:auto" : "flex:none;padding:10px 14px;display:flex;gap:6px;overflow-x:auto;border-bottom:1px solid var(--line2)",
-        genCanSave: gen.kind === "project" && app.perm("files"),
+        genCanSave: !!gen.projectId && app.perm("files"),
+        ...(() => {
+          // Şablonun kullanım yerlerine göre kayıt seçicileri: proje, müellif(ler), müteahhit birleştirilebilir.
+          const nd = gcur ? tplNeeds(gcur) : { project: false, author: false, contractor: false, profs: [], generic: true };
+          const setGen = (patch) => app.setState(st => ({ gen: { ...st.gen, ...patch } }));
+          const pr = gen.projectId ? s.projects.find(p => p.id === gen.projectId) : null;
+          const seen = new Set(), cands = [];
+          if (pr) (pr.assignments || []).forEach(x => { const a = s.authors.find(y => y.id === x.authorId); if (!a) return; if (seen.has(a.id)) { const c0 = cands.find(c => c.id === a.id); c0.job += ", " + x.job; return; } seen.add(a.id); cands.push({ id: a.id, name: a.first + " " + a.last, job: x.job }); });
+          else s.authors.forEach(a => cands.push({ id: a.id, name: a.first + " " + a.last, job: (a.jobs || []).join(", ") }));
+          const picked = Array.isArray(gen.ids) ? gen.ids : (gen.kind === "project" ? cands.map(c => c.id) : []);
+          const order = (ids) => cands.map(c => c.id).filter(id => ids.indexOf(id) > -1);
+          // Seçiciler şablonun ihtiyacına göre: proje / meslek müellifi değişkeni varsa proje, "Müellif"
+          // değişkeni ya da listesi varsa müellif işaretleme, müteahhit değişkeni varsa müteahhit.
+          const showP = nd.project || nd.profs.length > 0 || gen.kind === "project", showA = nd.author, showC = nd.contractor && gen.kind !== "contractor";
+          const prof = gen.prof || {};
+          const profPick = nd.profs.map(pf => {
+            const list = pr ? (pr.assignments || []).filter(x => x.job === pf).map(x => s.authors.find(y => y.id === x.authorId)).filter(Boolean)
+              : s.authors.filter(a => (a.jobs || []).indexOf(pf) > -1);
+            const opts = list.map(a => ({ id: a.id, label: a.first + " " + a.last }));
+            const others = s.authors.filter(a => !list.some(y => y.id === a.id)).map(a => ({ id: a.id, label: a.first + " " + a.last + " (" + ((a.jobs || []).join(", ") || "—") + ")" }));
+            const val = pf in prof ? prof[pf] : (pr ? ((opts[0] || {}).id || "") : ((opts.find(o => (gen.ids || []).indexOf(o.id) > -1) || {}).id || ""));
+            return { prof: pf, label: tx(pf) + " " + tx("müellifi"), val, opts: [{ id: "", label: tx("— Atanmamış") }].concat(opts, others),
+              onChange: (e) => setGen({ prof: { ...prof, [pf]: e.target.value } }) };
+          });
+          return {
+            genPickers: !!gcur && (showP || showA || showC || profPick.length > 0), genProfPick: profPick,
+            genShowProject: showP, genShowAuthors: showA, genShowContractor: showC,
+            genProjectOpts: (gen.kind === "project" ? [] : [{ id: "", label: tx("— Proje seçilmedi") }]).concat(s.projects.map(p => ({ id: p.id, label: p.name }))),
+            genProjectVal: gen.projectId || "",
+            onGenProject: (e) => setGen({ projectId: e.target.value, prof: {}, ids: gen.kind === "project" ? undefined : gen.ids, contractorIds: [] }),
+            genAuthorHint: pr ? tx("Projeye atanmış müellifler. İlk işaretlenen “Müellif” değişkenlerini doldurur.") : tx("İlk işaretlenen “Müellif” değişkenlerini doldurur."),
+            genAuthors: cands.map(c => { const on = picked.indexOf(c.id) > -1; return { id: c.id, name: c.name, job: c.job, on, mark: on ? "✓" : "", boxStyle: cbox(on),
+              onToggle: () => setGen({ ids: on ? picked.filter(x => x !== c.id) : order(picked.concat([c.id])) }) }; }),
+            genNoAuthors: !cands.length,
+            genAuthorsAll: () => setGen({ ids: cands.map(c => c.id) }), genAuthorsNone: () => setGen({ ids: [] }),
+            genContractorOpts: [{ id: "", label: pr ? tx("Projenin müteahhidi") : tx("— Müteahhit seçilmedi") }].concat(s.contractors.map(c => ({ id: c.id, label: c.title }))),
+            genContractorVal: (gen.contractorIds || [])[0] || "",
+            onGenContractor: (e) => setGen({ contractorIds: e.target.value ? [e.target.value] : [] }),
+          };
+        })(),
         genBusyLabel: { pdf: tx("PDF hazırlanıyor…"), word: tx("Word belgesi hazırlanıyor…"), save: tx("Projeye kaydediliyor…") }[s.genBusy] || "",
         closeGen: () => app.setState({ gen: null }),
         goTemplatesFromGen: () => app.setState({ gen: null, tab: "templates" }),

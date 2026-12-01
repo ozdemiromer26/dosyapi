@@ -21,10 +21,52 @@ export const LISTS = {
   denetciler: { label: "Denetçiler", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"]] },
   arsaSahipleri: { label: "Arsa sahipleri", ctx: ["project"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"], ["telefon", "Telefon"], ["adres", "Adres"], ["hisse", "Hisse"], ["imza", "İmza alanı"]] },
 };
+/** Meslek müellifleri: Şirket Ayarları'ndaki her meslek için ayrı değişken grubu. Anahtar
+ *  meslek adını taşır ("meslek[İnşaat Mühendisi].adSoyad"); belge, projede o mesleğe atanan
+ *  müellifle dolar. Eski "mimar.*" anahtarları kayıtlı şablonlarda çalışmaya devam eder. */
+export const PROF_FIELDS = [["adSoyad", "Ad Soyad"], ["tc", "TC No"], ["sicil", "Oda sicil no"], ["telefon", "Telefon"], ["sirket", "Büro / şirket"], ["adres", "Adres"]];
+export const PROF_RE = /^meslek\[([^\]]+)\]\.(\w+)$/;
+export const profKey = (p, f) => "meslek[" + p + "]." + f;
+/** Düzenleyicide gösterilen değişken grupları: sabit gruplar + her meslek için bir grup. */
+export const varGroupsFor = (profs) => {
+  const out = [];
+  VAR_GROUPS.forEach(g => {
+    if (g.id === "mimar") return; // eski grup: yeni şablonlarda meslek grubu kullanılır
+    out.push(g);
+    if (g.id === "yapiDenetim") (profs || []).forEach(p => out.push({ id: "meslek[" + p + "]", label: p, short: p, ctx: ["project", "authors"], prof: p, items: PROF_FIELDS.map(f => [profKey(p, f[0]), f[1]]) }));
+  });
+  return out;
+};
+const PROJECT_PRE = ["proje", "yapiDenetim", "arsaSahibi", "vekil", "mimar"], PROJECT_LISTS = ["denetciler", "arsaSahipleri"];
+const unesc = (x) => x.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+/** Şablonun hangi kayıtlara ihtiyaç duyduğunu içindeki değişkenlerden çıkarır. Kullanım yerleri
+ *  (proje detayı, müellifler, müteahhitler) elle seçilmez, buradan türetilir. */
+export const tplNeeds = (t) => {
+  const html = [t.header, t.body, t.footer].map(x => x || "").join("");
+  const keys = [];
+  html.replace(/data-(v|repeat)="([^"]*)"/g, (_m, k, v) => { keys.push(k === "repeat" ? unesc(v) + "[]" : unesc(v)); return ""; });
+  const profs = [];
+  let project = false, author = false, contractor = false;
+  keys.forEach(k => {
+    const pm = PROF_RE.exec(k);
+    if (pm) { if (profs.indexOf(pm[1]) < 0) profs.push(pm[1]); project = true; return; }
+    const head = k.split(/[.[]/)[0];
+    if (PROJECT_PRE.indexOf(head) > -1 || PROJECT_LISTS.indexOf(head) > -1) project = true;
+    else if (head === "muellif" || head === "muellifler") author = true;
+    else if (head === "muteahhit" || head === "muteahhitler") contractor = true;
+  });
+  const generic = !project && !author && !contractor;
+  const contexts = ["project"];
+  if (author || profs.length || generic) contexts.push("authors");
+  if (contractor || generic) contexts.push("contractor");
+  return { project, author, contractor, profs, generic, contexts };
+};
 export const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const varLabel = (key) => {
   const m = /^(\w+)\[\]\.(\w+)$/.exec(key || "");
   if (m) { const Ls = LISTS[m[1]]; const f = Ls && Ls.fields.find(x => x[0] === m[2]); return Ls ? tx(Ls.label) + " · " + tx(f ? f[1] : m[2]) : key; }
+  const pm = PROF_RE.exec(key || "");
+  if (pm) { const f = PROF_FIELDS.find(x => x[0] === pm[2]); return pm[1] + " · " + tx(f ? f[1] : pm[2]); }
   const G = VAR_GROUPS.find(x => x.id === String(key).split(".")[0]); const it = G && G.items.find(x => x[0] === key);
   if (!it) return key;
   return G.short ? tx(G.short) + " · " + tx(it[1]) : tx(it[1]);
@@ -38,6 +80,9 @@ export const V = (key) => '<span data-v="' + key + '" contenteditable="false" st
 export const KV = (rows) => '<table style="width:100%;border-collapse:collapse;margin:8px 0"><tbody>' + rows.map(r => '<tr><td style="' + CELL + ';width:34%;background:#f6f6f6;font-weight:700">' + r[0] + '</td><td style="' + CELL + '">' + r[1] + "</td></tr>").join("") + "</tbody></table>";
 export const REP_TR = "background:#eef1fc";
 export const LISTTBL = (list, cols) => '<table style="width:100%;border-collapse:collapse;margin:8px 0"><thead><tr>' + cols.map(c => '<th style="' + TH + '">' + esc(c === "imza" ? tx("İmza") : tx(LISTS[list].fields.find(f => f[0] === c)[1])) + "</th>").join("") + '</tr></thead><tbody><tr data-repeat="' + list + '" style="' + REP_TR + '">' + cols.map(c => c === "imza" ? '<td style="' + CELL + ';height:12mm;width:22%"></td>' : '<td style="' + CELL + '">' + V(list + "[]." + c) + "</td>").join("") + "</tr></tbody></table>";
+/** Metin kutusu: kenarlıklı blok. Word'e tek hücreli tablo olarak aktarılır (aynı görünür, düzenlenebilir);
+ *  PDF'te kenarlığı ve dolgusu ekrandaki gibi çizilir. */
+export const TEXTBOX = () => '<div data-tb="1" style="border:1px solid #444444;padding:6pt 8pt;width:60%;margin:6pt auto 6pt 0;box-sizing:border-box"><p style="margin:0">' + tx("Metin") + "</p></div>";
 export const TABLE = (r, c) => '<table style="width:100%;border-collapse:collapse;margin:6px 0"><tbody>' + Array.from({ length: r }, () => "<tr>" + Array.from({ length: c }, () => '<td style="' + CELL + '"><br></td>').join("") + "</tr>").join("") + "</tbody></table>";
 export const SIG = (pos, label) => pos === "two"
   ? '<table data-sig="1" style="width:100%;margin-top:30px;border-collapse:collapse"><tbody><tr><td style="width:44%;height:15mm;border-bottom:1px solid #222"></td><td></td><td style="width:44%;border-bottom:1px solid #222"></td></tr><tr><td style="text-align:center;padding-top:5px">' + label + '</td><td></td><td style="text-align:center;padding-top:5px">' + label + "</td></tr></tbody></table>"

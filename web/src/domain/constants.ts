@@ -33,7 +33,25 @@ export const FLAGS = [["company", "Şirket ayarları"], ["users", "Kullanıcı y
 
 export const TPL_CTX = [["project", "Proje detayı"], ["authors", "Müellifler"], ["contractor", "Müteahhitler"]];
 export const PAGE_SIZES = { A4: [210, 297], A5: [148, 210], Letter: [215.9, 279.4] };
-export const FONTS = [["'Times New Roman', Times, serif", "Times New Roman"], ["Arial, Helvetica, sans-serif", "Arial"], ["Calibri, Carlito, Arial, sans-serif", "Calibri"], ["Georgia, serif", "Georgia"], ["Cambria, Georgia, serif", "Cambria"], ["Garamond, 'EB Garamond', serif", "Garamond"], ["Verdana, Geneva, sans-serif", "Verdana"], ["Tahoma, Verdana, sans-serif", "Tahoma"], ["'Trebuchet MS', Arial, sans-serif", "Trebuchet MS"], ["'Courier New', Courier, monospace", "Courier New"]];
+/** Yazı tipleri: [CSS yığını, ad]. Ekranda kullanıcının bilgisayarındaki yazı tipiyle (yoksa yığındaki
+ *  yedekle) görünür; Word çıktısına adıyla geçer; PDF'te harf genişliği uyumlu üç aileden en yakınına
+ *  (serif / sans / eşaralıklı) düşer. Kayıtlı şablonlar ilk öğeyi sakladığından var olanların CSS'i değişmez. */
+export const FONTS = [
+  ["'Times New Roman', Times, serif", "Times New Roman"], ["Arial, Helvetica, sans-serif", "Arial"], ["Calibri, Carlito, Arial, sans-serif", "Calibri"],
+  ["Georgia, serif", "Georgia"], ["Cambria, Georgia, serif", "Cambria"], ["Garamond, 'EB Garamond', serif", "Garamond"], ["Verdana, Geneva, sans-serif", "Verdana"],
+  ["Tahoma, Verdana, sans-serif", "Tahoma"], ["'Trebuchet MS', Arial, sans-serif", "Trebuchet MS"], ["'Courier New', Courier, monospace", "Courier New"],
+  ["Aptos, Calibri, Carlito, Arial, sans-serif", "Aptos"], ["'Calibri Light', Calibri, Carlito, Arial, sans-serif", "Calibri Light"],
+  ["'Segoe UI', Tahoma, Arial, sans-serif", "Segoe UI"], ["'Century Gothic', 'URW Gothic', Avenir, Arial, sans-serif", "Century Gothic"],
+  ["'Arial Narrow', 'Liberation Sans Narrow', Arial, sans-serif", "Arial Narrow"], ["'Arial Black', Arial, sans-serif", "Arial Black"],
+  ["'Franklin Gothic Medium', 'Libre Franklin', Arial, sans-serif", "Franklin Gothic"], ["'Gill Sans MT', 'Gill Sans', Calibri, sans-serif", "Gill Sans MT"],
+  ["'Lucida Sans', 'Lucida Grande', Verdana, sans-serif", "Lucida Sans"], ["Candara, Calibri, sans-serif", "Candara"], ["Corbel, Calibri, sans-serif", "Corbel"],
+  ["Constantia, Georgia, serif", "Constantia"], ["'Book Antiqua', Palatino, 'Palatino Linotype', serif", "Book Antiqua"],
+  ["'Palatino Linotype', Palatino, 'Book Antiqua', serif", "Palatino Linotype"], ["'Bookman Old Style', Bookman, Georgia, serif", "Bookman Old Style"],
+  ["Century, 'Century Schoolbook', Georgia, serif", "Century"], ["Consolas, 'Lucida Console', 'Courier New', monospace", "Consolas"],
+  ["'Comic Sans MS', 'Comic Sans', cursive", "Comic Sans MS"], ["Impact, 'Arial Black', sans-serif", "Impact"],
+];
+/** Seçim listelerinde Word'deki gibi alfabetik sıra. */
+export const FONT_OPTS = () => FONTS.slice().sort((a, b) => a[1].localeCompare(b[1], "tr")).map(f => ({ id: f[0], label: f[1] }));
 export const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
 export const FC_COLORS = ["#000000", "#434343", "#666666", "#999999", "#2a3180", "#1d72b8", "#1b6b3a", "#a8341a", "#c0392b", "#d35400", "#b7950b", "#27ae60", "#16a085", "#2980b9", "#8e44ad", "#7f8c8d"];
 export const HL_COLORS = ["#fff176", "#a5d6a7", "#81d4fa", "#f48fb1", "#ffcc80", "#ce93d8", "#e0e0e0", "#b2dfdb"];

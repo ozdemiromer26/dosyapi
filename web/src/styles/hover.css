@@ -11,3 +11,6 @@
 [data-doc-edit] [data-repeat]{outline-color:color-mix(in oklab,var(--pri,#2a3180) 55%,#fff) !important}
 [data-doc-edit] tr[data-repeat]{background:color-mix(in oklab,var(--pri,#2a3180) 8%,#fff) !important}
 [data-doc-edit] [style*="solid #2a3180"]{border-bottom-color:var(--pri,#2a3180) !important}
+/* Metin kutusu "metnin önünde": akıştan çıkar, bulunduğu yerden sol/üst boşlukla konumlanır.
+   Konum stili şablon HTML'inde tutulmaz (sunucu izin vermez); yalnız bu işarete bağlanır. */
+[data-tb][data-float]{position:absolute;z-index:2}
