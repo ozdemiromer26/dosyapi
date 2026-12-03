@@ -5,7 +5,7 @@ import { LOC, tx } from "../i18n";
 import { BC_COLORS, COLORS, FC_COLORS, FONTS, FONT_OPTS, HL_COLORS, PAGE_SIZES, SH_COLORS, SIZES, TPL_CTX } from "../domain/constants";
 import { ICONS, RBI, TBI } from "../ui/icons";
 import { tplPayload } from "../api/mappers";
-import { LISTS, LISTTBL, PB_HTML, REP_DIV, SIG, TABLE, TEXTBOX, V, blankTpl, geom, tplNeeds, varGroupsFor } from "../documents/template";
+import { LISTS, LISTTBL, PB_HTML, REP_DIV, SIG, TABLE, TEXTBOX, V, blankTpl, geom, paraPt, tplNeeds, varGroupsFor } from "../documents/template";
 /*IMPORTS*/
 
 // Yan yana açılan (kademeli) menü satırı ve sütunu: Değişken ekle ve Liste ekle menüleri.
@@ -26,10 +26,12 @@ export function buildTemplates(c: Ctx): () => Vals {
       meta: t.size + " · " + (t.orient === "landscape" ? tx("Yatay") : tx("Dikey")) + (t.updated ? " · " + t.updated : ""),
       ctxChips: tplNeeds(t).contexts.map(c => ({ label: ctxLabel(c) })),
       onEdit: () => app.openTpl(t),
+      onExport: () => app.exportTpl(t),
       onDup: () => app.act(() => app.api.put("/templates", tplPayload({ ...t, id: "", name: t.name + tx(" (kopya)") })), tx("Şablon kopyalandı.")),
       onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "template", obj: t } }),
     }));
     const dr = s.tplDraft;
+    const tplImport = { canImport: canTpl, onImport: (e) => { const file = (e.target.files || [])[0]; try { e.target.value = ""; } catch (er) {} app.importTpl(file); } };
     app._sh = app._sh || {};
     let tplVals = {};
     if (dr) {
@@ -89,14 +91,15 @@ export function buildTemplates(c: Ctx): () => Vals {
         tplSampleOpts: sampleOpts, tplSampleVal: sampleVal, onTplSample: (e) => app.setState({ tplSample: e.target.value }),
         tplPrevRef: app.slotRef("tplPrev"), zWrapTpl: app.zoomWrapRef("tpl"),
         noVarHits: !varGroups.length, hasListDefs: listDefs.length > 0,
-        tplPaperLabel: (dr.size || "A4") + " · " + ((dr.orient || "portrait") === "landscape" ? tx("Yatay") : tx("Dikey")) + " · " + (FONTS.find(f => f[0] === dr.font) || ["", "—"])[1] + " " + (dr.fontSize || 12) + " pt",
+        tplPaperLabel: (s.edPages > 1 ? s.edPages + " " + tx("sayfa") + " · " : "") + (dr.size || "A4") + " · " + ((dr.orient || "portrait") === "landscape" ? tx("Yatay") : tx("Dikey")) + " · " + (FONTS.find(f => f[0] === dr.font) || ["", "—"])[1] + " " + (dr.fontSize || 12) + " pt",
         zLblTpl: (s.zoomLbl || {}).tpl || "100%", zOutTpl: () => app.zoomStep("tpl", -1), zInTpl: () => app.zoomStep("tpl", 1),
         zFitTpl: () => app.zoomSet("tpl", "fit"), z100Tpl: () => app.zoomSet("tpl", 1), zFitTplStyle: optChip((s.zoom || {}).tpl === "fit"),
         tplZoom: String(Math.min(1, Math.max(0.3, (editorW - 50) / px(g.w)))),
-        paperEditStyle: "flex:none;width:" + px(g.w) + "px;min-height:" + px(g.h) + "px;box-sizing:border-box;background:#fff;color:#111;text-align:left;box-shadow:0 2px 14px rgba(0,0,0,.14);padding:" + [g.m.t, g.m.r, g.m.b, g.m.l].map(x => Math.max(22, px(x)) + "px").join(" ") + ";font-family:" + dr.font + ";font-size:" + dr.fontSize + "pt;line-height:1.4;display:flex;flex-direction:column",
+        paperEditStyle: "flex:none;width:" + px(g.w) + "px;min-height:" + px(g.h) + "px;box-sizing:border-box;background:#fff;color:#111;text-align:left;box-shadow:0 2px 14px rgba(0,0,0,.14);padding:" + [g.m.t, g.m.r, g.m.b, g.m.l].map(x => Math.max(22, px(x)) + "px").join(" ") + ";font-family:" + dr.font + ";font-size:" + dr.fontSize + "pt;line-height:1.4;display:flex;flex-direction:column;position:relative;--pa:" + paraPt(dr) + "pt",
         tplPageNo: !!dr.pageNo, pageNoMock: tx("Sayfa") + " 1 / 1",
         pageNoMockStyle: "margin-top:6px;font-family:Arial,sans-serif;font-size:9pt;color:#777;text-align:" + (dr.pageNoPos || "right"),
-        zHeader: app.zoneRef("header"), zBody: app.zoneRef("body"), zFooter: app.zoneRef("footer"),
+        zHeader: app.zoneRef("header"), zBody: app.zoneRef("body"), zFooter: app.zoneRef("footer"), zMarks: app.marksRef(),
+        ...(() => { const k = [g.w, g.h, g.m.t, g.m.b, g.m.l, g.m.r, dr.pageNo ? 1 : 0, paraPt(dr), dr.font, dr.fontSize].join("|"); if (app._pmKey !== k) { app._pmKey = k; app.schedPages(); } return {}; })(),
         tbKeep: (e) => e.preventDefault(),
         tbBold: () => app.edExec("bold"), tbItalic: () => app.edExec("italic"), tbUnder: () => app.edExec("underline"),
         tbAL: () => app.edExec("justifyLeft"), tbAC: () => app.edExec("justifyCenter"), tbAR: () => app.edExec("justifyRight"), tbAJ: () => app.edExec("justifyFull"),
@@ -189,7 +192,14 @@ export function buildTemplates(c: Ctx): () => Vals {
             stUL: tg(f.ul), stOL: tg(f.ol), stAL: tg(f.ta === "left"), stAC: tg(f.ta === "center"), stAR: tg(f.ta === "right"), stAJ: tg(f.ta === "justify"),
             tbOut: () => app.edExec("outdent"), tbIn: () => app.edExec("indent"),
             mnLs: mn("ls"), mLs: M === "ls", lsOpts: [1, 1.15, 1.5, 2, 2.5, 3].map(v => ({ label: nf(v), mark: "", onPick: close(() => app.edPara({ lineHeight: String(v) })) })),
-            rbSpAdd: close(() => app.edPara({ marginBottom: "8pt" })), rbSpDel: close(() => app.edPara({ marginBottom: "0" })),
+            // Paragraftan sonra boşluk: seçili paragraflara Word'deki gibi değer; "Belge varsayılanı"
+            // satır içi değeri kaldırır, şablonun Sayfa Düzeni'ndeki aralığı geçerli olur.
+            paOpts: [[null, tx("Belge varsayılanı") + " (" + nf(paraPt(dr)) + " pt)"], [0, "0 pt"], [3, "3 pt"], [6, "6 pt"], [8, "8 pt"], [12, "12 pt"], [18, "18 pt"]].map(o => ({
+              label: o[1], mark: (o[0] === null ? f.pa == null : f.pa === o[0]) ? "✓" : "", onPick: close(() => app.edPara({ marginBottom: o[0] === null ? "" : o[0] + "pt" })),
+            })),
+            mnPa: mn("pa"), mPa: M === "pa",
+            paDocOpts: [0, 3, 6, 8, 10, 12].map(p => ({ label: p + " pt", sub: p === 6 ? tx("Varsayılan") : "", mark: paraPt(dr) === p ? "✓" : "", onPick: close(() => setDr({ paraAfter: p })) })),
+            paDocLabel: nf(paraPt(dr)) + " pt",
             styleGal: [["p", "Normal", "font-size:12px"], ["h1", "Başlık 1", "font-size:15px;font-weight:800"], ["h2", "Başlık 2", "font-size:13.5px;font-weight:800"], ["h3", "Başlık 3", "font-size:12.5px;font-weight:800"]].map(x => ({
               label: tx(x[1]), pvStyle: "font-family:Georgia,serif;line-height:1.1;color:var(--ink);white-space:nowrap;" + x[2], onPick: () => app.edExec("formatBlock", "<" + x[0] + ">"),
               style: "display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;width:78px;height:54px;padding:4px 8px;border-radius:6px;cursor:pointer;text-align:left;flex:none;overflow:hidden;" + (f.block === x[0] ? "background:var(--tint);border:1px solid var(--tintline)" : "background:var(--card);border:1px solid var(--line)"),
@@ -376,12 +386,29 @@ export function buildTemplates(c: Ctx): () => Vals {
     return {
       ...tplVals, ...genVals,
       isTemplates: s.tab === "templates", tplListMode: !dr, tplEditMode: !!dr,
-      tplCards, noTpls: !s.templates.length, canTpl,
+      tplCards, noTpls: !s.templates.length, canTpl, ...tplImport,
       newTpl: () => app.openTpl(blankTpl(), true),
       tplBack: () => { if (s.tplDirty) return app.setState({ sheet: { type: "tplLeave" } }); app.closeTpl(); },
       tplLeaveSave: () => { app.saveTpl().then((ok) => { if (ok) { app.setState({ sheet: null }); app.closeTpl(); } }); },
       tplLeaveDiscard: () => { app.setState({ sheet: null }); app.closeTpl(); },
       sheetIsTplLeave: sh.type === "tplLeave",
+      ...(() => {
+        const imp = sh.type === "tplImport" && sh.imp; if (!imp) return { sheetIsTplImport: false };
+        const canDefine = imp.profs.length > 0 && app.perm("company");
+        return {
+          sheetIsTplImport: true,
+          impIntro: "“" + imp.name + tx("” şablonu bu kurulumda karşılığı olmayan değişkenler içeriyor. Böyle bırakılırsa belgede boş kalırlar."),
+          impHasProfs: imp.profs.length > 0, impHasUnknown: imp.unknown.length > 0,
+          impProfs: imp.profs.map(p => ({ key: p, name: p, count: imp.counts[p] + " " + tx("değişken") })),
+          impUnknown: imp.unknown.map(k => ({ key: k, name: k })),
+          impCanDefine: canDefine,
+          impNoPerm: imp.profs.length > 0 && !canDefine,
+          impDefineHint: imp.unknown.length ? tx("Eksik meslekler Şirket Ayarları'na eklenir (zorunlu değil olarak); tanınmayan değişkenler düz metne çevrilir.") : tx("Eksik meslekler Şirket Ayarları'na eklenir (zorunlu değil olarak); değişkenler olduğu gibi kalır."),
+          impTextHint: tx("Tanımsız değişkenler, görünen adlarıyla düz metne çevrilir; belge üretiminde doldurulmaz."),
+          impDefine: () => app.resolveImport(true),
+          impText: () => app.resolveImport(false),
+        };
+      })(),
     };
   };
 }

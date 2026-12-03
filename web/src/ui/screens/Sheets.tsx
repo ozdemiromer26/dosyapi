@@ -78,6 +78,11 @@ export function Sheets({ v }: { v: Vals }) {
                   {v.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.yapiDenetimEkleArti}</option></> : null}
                 </select>
               </div>
+              <div style={st.rowWrap10}>
+                <input name="prIl" onChange={v.onField} defaultValue={v.draft.province} placeholder={v.T.il} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
+                <input name="prIlce" onChange={v.onField} defaultValue={v.draft.district} placeholder={v.T.ilce} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
+                <input name="prBelediye" onChange={v.onField} defaultValue={v.draft.municipality} placeholder={v.T.belediye} style={css("flex:2;min-width:150px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
+              </div>
               <input name="prMahalle" onChange={v.onField} defaultValue={v.draft.mahalle} placeholder={v.T.mahalle} style={st.field} />
               <input name="prStreet" onChange={v.onField} defaultValue={v.draft.street} placeholder={v.T.caddeSokakVeKapi} style={st.field} />
               <div style={st.rowWrap10}>
@@ -159,6 +164,7 @@ export function Sheets({ v }: { v: Vals }) {
                 <input name="coLicence" onChange={v.onField} defaultValue={v.draft.licence} placeholder={v.T.yetkiBelgeNo} style={css("flex:1;min-width:130px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
                 <input name="coRank" onChange={v.onField} defaultValue={v.draft.rank} placeholder={v.T.sinifiBC} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
               </div>
+              <input name="coPhone" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefonNo} inputMode="tel" autoComplete="off" style={st.field} />
               <input name="coAddress" onChange={v.onField} defaultValue={v.draft.address} placeholder={v.T.adres} style={st.field} />
               <button onClick={v.saveContractor} style={st.primary}>{v.saveLabel}</button>
             </div>
@@ -221,6 +227,26 @@ export function Sheets({ v }: { v: Vals }) {
                 <button onClick={v.closeSheet} aria-label={v.T.kapat} style={css("flex:1;min-width:110px;height:44px;border:1px solid var(--line);background:var(--soft);border-radius:10px;font-size:14px;font-weight:700;cursor:pointer")}>{v.T.vazgec}</button>
                 <button onClick={v.tplLeaveDiscard} style={css("flex:1;min-width:130px;height:44px;border:1px solid var(--errline);background:var(--err);color:var(--errtext);border-radius:10px;font-size:14px;font-weight:700;cursor:pointer")}>{v.T.kaydetmedenCik}</button>
                 <button onClick={v.tplLeaveSave} style={css("flex:1;min-width:130px;height:44px;border:none;background:var(--pri,#2a3180);color:#fff;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer")}>{v.T.kaydetVeCik}</button>
+              </div>
+            </div>
+          </>) : null}
+
+          {v.sheetIsTplImport ? (<>
+            <div style={st.stack14}>
+              <div style={css("font-size:14px;color:var(--muted);font-weight:600;line-height:1.6")}>{v.impIntro}</div>
+              {v.impHasProfs ? (<div style={css("display:flex;flex-direction:column;gap:6px")}>
+                <div style={css("font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--muted)")}>{v.T.tanimsizMeslekler}</div>
+                {v.impProfs.map(p => (<div key={p.key} style={css("display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:13.5px;font-weight:700")}><span>{p.name}</span><span style={css("color:var(--muted);font-weight:600;white-space:nowrap")}>{p.count}</span></div>))}
+              </div>) : null}
+              {v.impHasUnknown ? (<div style={css("display:flex;flex-direction:column;gap:6px")}>
+                <div style={css("font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--muted)")}>{v.T.taninmayanDegiskenler}</div>
+                <div style={css("display:flex;flex-wrap:wrap;gap:6px")}>{v.impUnknown.map(k => (<span key={k.key} style={css("font-family:var(--mono);font-size:12px;padding:3px 8px;border-radius:6px;background:var(--soft3);word-break:break-all")}>{k.name}</span>))}</div>
+              </div>) : null}
+              {v.impNoPerm ? <div style={css("font-size:12.5px;color:var(--muted);line-height:1.5")}>{v.T.meslekYetkiYok}</div> : null}
+              <div style={css("display:flex;flex-direction:column;gap:8px")}>
+                {v.impCanDefine ? (<button onClick={v.impDefine} style={css("display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:11px 14px;border:none;background:var(--pri,#2a3180);color:#fff;border-radius:10px;cursor:pointer")}><span style={css("font-size:14px;font-weight:700")}>{v.T.meslekleriTanimla}</span><span style={css("font-size:12px;font-weight:500;opacity:.85;line-height:1.45")}>{v.impDefineHint}</span></button>) : null}
+                <button onClick={v.impText} style={css("display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:11px 14px;border:1px solid var(--line);background:var(--soft);color:inherit;border-radius:10px;cursor:pointer")}><span style={css("font-size:14px;font-weight:700")}>{v.T.duzMetneCevir}</span><span style={css("font-size:12px;font-weight:500;color:var(--muted);line-height:1.45")}>{v.impTextHint}</span></button>
+                <button onClick={v.closeSheet} style={css("height:42px;border:1px solid var(--line);background:transparent;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;color:inherit")}>{v.T.vazgec}</button>
               </div>
             </div>
           </>) : null}

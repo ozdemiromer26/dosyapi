@@ -75,6 +75,9 @@ function InfoCard({ v }: { v: Vals }) {
                 {i.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.yapiDenetimEkleArti}</option></> : null}
               </select>
             </div>
+            <div style={css(i.spanThird)}>{label(v.T.il, "inIl")}{input("inIl", i.form.province)}</div>
+            <div style={css(i.spanThird)}>{label(v.T.ilce, "inIlce")}{input("inIlce", i.form.district)}</div>
+            <div style={css(i.spanThird)}>{label(v.T.belediye, "inBelediye")}{input("inBelediye", i.form.municipality)}</div>
             <div style={css(i.spanHalf)}>{label(v.T.mahalle, "inMahalle")}{input("inMahalle", i.form.mahalle)}</div>
             <div style={css(i.spanHalf)}>{label(v.T.caddeSokakVeKapi, "inStreet")}{input("inStreet", i.form.street)}</div>
             <div style={css(i.spanThird)}>{label(v.T.paftaNo, "inPafta")}{input("inPafta", i.form.pafta)}</div>
@@ -95,6 +98,7 @@ function InfoCard({ v }: { v: Vals }) {
             <div style={css("padding:0 0 12px")}>
               <dt style={css(LABEL)}>{v.T.adresUp}</dt>
               <dd style={css(VALUE)}>{i.address}</dd>
+              {i.location ? <dd style={css(SUB)}>{i.location}</dd> : null}
             </div>
             <div style={css(RULE + ";padding:12px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))")}>
               {(i.plot || []).map((p: any, n: number) => (

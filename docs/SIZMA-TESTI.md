@@ -1,21 +1,21 @@
 # Sızma testi raporu
 
-Tarih: 2026-12-01. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.3. Testleri yazılımı geliştiren taraf yaptı; bu rapor
+Tarih: 2026-12-03. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.4. Testleri yazılımı geliştiren taraf yaptı; bu rapor
 bağımsız denetimin yerini tutmaz.
 
 ## Sonuçlar
 
 | Sınama | Araç | Sonuç |
 | --- | --- | --- |
-| Saldırı senaryoları | `security/pentest.py` | 486/486 geçti (hata ayıklama derlemesi) |
-| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 496/496 geçti |
-| Sürüm yükseltme (v0.1.0 → 0.1.1) | `security/goc_testi.py` | 15/15 geçti: göç, şifreli veri, eski onay talebi, eski yedeğin geri yüklenmesi |
+| Saldırı senaryoları | `security/pentest.py` | 495/495 geçti (hata ayıklama derlemesi) |
+| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 505/505 geçti |
+| Sürüm yükseltme (v0.1.3 → 0.1.4) | `security/goc_testi.py` | 20/20 geçti: göç, şifreli veri, eski onay talebi, eski yedeğin geri yüklenmesi, yeni alanların (müteahhit telefonu, proje il/ilçe/belediye, paragraf aralığı) eski kayıtlarda boş gelmesi ve yazılabilmesi |
 | Kullanıcı numaralandırma süresi | `pentest.py --timing` | Olmayan hesap 72 ms, var olan hesap 72 ms |
 | Güncelleme saldırıları | `security/update_test.py` | 18/18 geçti |
 | SQL enjeksiyonu taraması | sqlmap 1.10 (seviye 3, risk 2) | İki turda toplam 8 farklı uç noktada enjeksiyon bulunmadı |
 | Bilinen açıklar | `cargo audit`, `npm audit` | npm: 0 açık. cargo: 0 açık, 2 istisna (biri geçici, aşağıda) |
 | Statik denetim | clippy `-D warnings`, TypeScript, shellcheck | Temiz |
-| Birim testleri | `cargo test` | 59/59 geçti |
+| Birim testleri | `cargo test` | 60/60 geçti |
 | Temiz kopyadan derleme | `make build` | Geçti |
 
 sqlmap kimliği doğrulanmış oturumla proje, müellif, not, profil uç noktalarını ve URL yolunu taradı. Uygulamaya binlerce yük
@@ -59,6 +59,8 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 | Kaba kuvvet | Kademeli hesap kilidi (3/6/9/12 hata → 5 dk/15 dk/60 dk/süresiz), kilitliyken doğru şifre ve sayılmayan denemeler, süresiz kilidin zamanla ve şifre sıfırlamayla kalkmaması, Sistem Paneli'nde kilit görünürlüğü, kilit kaldırma (yetkisiz ve CSRF'siz denemeler dahil), süreli/süresiz yasak ve yasakla oturumun kapanması, master kilidi ve her 3 hatada artan 5 / 15 / 30 / 60 dk kademeleri, kilit ekranında IP sızmaması, `X-Forwarded-For` ile sınır aşma |
 | Yapı denetim | Yetkisiz firma ekleme, bilinmeyen alan, bozuk ve adsız denetçi, 51 denetçi, onaylı rolün firma talebi ve üst kademe onayı; projeye uydurma ve bozuk firma kimliği, aşırı uzun YİBF no, kullanılan firmayı silme; müteahhit yetkilisinin bozuk TC'si; salt okuma rolünde yetkili ve denetçi TC'lerinin maskelenmesi, diskte düz TC araması |
 | Çok meslekli müellif | Boş ve tanımsız meslek, tekrarların atılması, aynı müellifin iki meslek satırına atanması, taşımadığı mesleğe atanamama, meslek çıkarılınca atamanın kalkması |
+| İletişim ve konum | Müteahhit telefonunun kaydı, bozuk telefonun reddi, salt okuma rolünde maskelenmesi, diskte düz telefon araması; proje il/ilçe/belediye alanlarında aşırı uzun değer ve denetim karakterinin reddi |
+| Şablon | Paragraf aralığının 0–72 pt dışında reddi, geçerli değerin saklanması |
 | Yedek | Panelden tam yedek ve doğrulama, yedekte düz metin (ad, TC, şirket, SQL şeması) araması, kullanıcı oturumuyla ve oturumsuz indirme, yol geçişi ve olmayan adlar, CSRF'siz anahtar indirme ve silme, yanlış master şifreyle anahtar, geçersiz ve bilinmeyen alanlı zamanlama; tek bayt değişikliği, kesilme, sona veri ekleme, başlık (zaman damgası) değişikliği, başka anahtar kimliği, sahte yedek dosyası, geçici dosya artığı |
 | Konsol | Konsoldan yedek ve doğrulama, bozuk yedek ve yanlış anahtarla doğrulama, sunucu çalışırken geri yükleme, başka anahtarla ve bozuk yedekle geri yükleme (veri yerinde kalır), doğrulanmış geri yükleme ve önceki verinin kenara alınması; `master-disable` ile panelin kapanması, açık oturumun düşmesi, kapalıyken doğru şifre; 5 hatada geçici kilit ve kilit ekranı bilgileri, `master-enable` ile kilit ve sayacın sıfırlanması, denetim günlüğü kayıtları; etkileşimsiz fabrika ayarı denemesinin reddi |
 | Denetim günlüğü | Değiştirme, silme, doğrudan veritabanı müdahalesinin tespiti |

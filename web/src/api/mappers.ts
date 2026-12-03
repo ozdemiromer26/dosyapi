@@ -111,6 +111,7 @@ export function toInput(entity: string, payload: any) {
     return {
       ...pick(payload, ["name", "contractorId", "ada", "parsel", "pafta", "mahalle", "street", "status", "note"]),
       yibf: payload.yibf || "", inspectionId: payload.inspectionId || "",
+      province: payload.province || "", district: payload.district || "", municipality: payload.municipality || "",
       owners: (payload.owners || []).map((o: any) => pick(o, ["id", "name", "tc", "phone", "address", "share"])),
       proxy: pick(payload.proxy || {}, ["name", "tc", "phone", "address"]),
     };
@@ -119,12 +120,12 @@ export function toInput(entity: string, payload: any) {
   if (entity === "inspection") {
     return { name: payload.name || "", phone: payload.phone || "", inspectors: (payload.inspectors || []).map((x: any) => pick(x, ["name", "tc"])) };
   }
-  return { ...pick(payload, ["title", "owner", "licence", "rank", "address"]), ownerTc: payload.ownerTc || "" };
+  return { ...pick(payload, ["title", "owner", "licence", "rank", "address"]), ownerTc: payload.ownerTc || "", phone: payload.phone || "" };
 }
 
 export function tplPayload(t: any) {
   return {
-    ...pick(t, ["id", "name", "contexts", "size", "orient", "margins", "font", "fontSize", "pageNo", "pageNoPos", "header", "body", "footer"]),
+    ...pick(t, ["id", "name", "contexts", "size", "orient", "margins", "font", "fontSize", "pageNo", "pageNoPos", "paraAfter", "header", "body", "footer"]),
     updated: 0,
   };
 }

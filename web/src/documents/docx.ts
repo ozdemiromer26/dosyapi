@@ -16,7 +16,7 @@ const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 interface RunStyle { b?: boolean; i?: boolean; u?: boolean; s?: boolean; sub?: boolean; sup?: boolean; color?: string; sizePt?: number; font?: string; shade?: string }
-interface Ctx { run: RunStyle; basePt: number; widthDxa: number; list?: { numId: number; level: number } }
+interface Ctx { run: RunStyle; basePt: number; widthDxa: number; list?: { numId: number; level: number }; paraPt: number; cell?: boolean }
 interface Picture { bytes: Uint8Array; ext: "png" | "jpeg"; width: number; height: number }
 
 function lengthPt(value: string | undefined, basePt: number): number | null {
@@ -155,8 +155,8 @@ class Part {
     pPr += extra;
     const heading = el && /^H[1-3]$/.test(el.tagName);
     const before = lengthPt(st?.marginTop, basePt) ?? (heading ? basePt * 0.7 : 0);
-    const inList = !!ctx.list || el?.tagName === "TD" || el?.tagName === "TH";
-    const after = lengthPt(st?.marginBottom, basePt) ?? (inList ? 0 : heading ? basePt * 0.7 : basePt);
+    const inList = !!ctx.list || !!ctx.cell || el?.tagName === "TD" || el?.tagName === "TH";
+    const after = lengthPt(st?.marginBottom, basePt) ?? (inList ? 0 : heading ? basePt * 0.7 : ctx.paraPt);
     const line = parseFloat(st?.lineHeight || "");
     const lineValue = Math.round(240 * (line > 0 && line < 5 ? line : 1.4));
     pPr += `<w:spacing w:before="${Math.round(before * 20)}" w:after="${Math.round(after * 20)}" w:line="${lineValue}" w:lineRule="auto"/>`;
@@ -209,7 +209,7 @@ class Part {
         const tcPr =
           `<w:tcW w:w="${width}" w:type="dxa"/>` + (span > 1 ? `<w:gridSpan w:val="${span}"/>` : "") + (borders ? `<w:tcBorders>${borders}</w:tcBorders>` : "") +
           (shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>` : "") + (valign ? `<w:vAlign w:val="${valign}"/>` : "");
-        const inner: Ctx = { ...ctx, run: styled(cell, ctx), widthDxa: Math.max(width - 160, 200), list: undefined };
+        const inner: Ctx = { ...ctx, run: styled(cell, ctx), widthDxa: Math.max(width - 160, 200), list: undefined, cell: true };
         xml += `<w:tc><w:tcPr>${tcPr}</w:tcPr>${this.blocks(cell, inner) || "<w:p/>"}</w:tc>`;
       }
       xml += "</w:tr>";
@@ -370,6 +370,8 @@ export interface DocxInput {
   footer: string;
   font: string;
   fontSize: number;
+  /** Paragraftan sonraki boşluk (pt). */
+  paraAfter: number;
   pageNo: boolean;
   pageNoPos: string;
   pageLabel: string;
@@ -391,7 +393,7 @@ export async function htmlToDocx(input: DocxInput): Promise<Blob> {
 
   const font = firstFamily(input.font);
   const widthDxa = tw(g.w - g.m.l - g.m.r);
-  const ctx: Ctx = { run: {}, basePt: input.fontSize, widthDxa };
+  const ctx: Ctx = { run: {}, basePt: input.fontSize, widthDxa, paraPt: input.paraAfter };
   const pkg = new Package();
   const main = new Part(pkg, pictures), head = new Part(pkg, pictures), foot = new Part(pkg, pictures);
   const bodyXml = main.blocks(roots.body, ctx);

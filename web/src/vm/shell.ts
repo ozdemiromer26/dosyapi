@@ -10,7 +10,7 @@ export function buildShell(c: Ctx): () => Vals {
   const app = c.app;
   const { me, navStyle, pendings, pm, rm, s } = c; /*TOP*/
     const sh = s.sheet || {};
-    const sheetTitles = { people: tx("Arsa sahipleri & vekiller"), project: s.draft && s.draft.id ? tx("Projeyi Düzenle") : tx("Yeni Proje"), author: s.draft && s.draft.id ? tx("Müellifi Düzenle") : tx("Yeni Müellif"), contractor: s.draft && s.draft.id ? tx("Müteahhidi Düzenle") : tx("Yeni Müteahhit"), inspection: s.draft && s.draft.id ? tx("Yapı Denetimi Düzenle") : tx("Yeni Yapı Denetim Firması"), doc: sh.title, confirm: tx("Onay gerekiyor"), menu: tx("Menü"), mail: tx("Tek kullanımlık bağlantı"), notice: tx("Aydınlatma metni"), tplLeave: tx("Kaydedilmemiş değişiklikler") };
+    const sheetTitles = { people: tx("Arsa sahipleri & vekiller"), project: s.draft && s.draft.id ? tx("Projeyi Düzenle") : tx("Yeni Proje"), author: s.draft && s.draft.id ? tx("Müellifi Düzenle") : tx("Yeni Müellif"), contractor: s.draft && s.draft.id ? tx("Müteahhidi Düzenle") : tx("Yeni Müteahhit"), inspection: s.draft && s.draft.id ? tx("Yapı Denetimi Düzenle") : tx("Yeni Yapı Denetim Firması"), doc: sh.title, confirm: tx("Onay gerekiyor"), menu: tx("Menü"), mail: tx("Tek kullanımlık bağlantı"), notice: tx("Aydınlatma metni"), tplLeave: tx("Kaydedilmemiş değişiklikler"), tplImport: tx("Şablonda tanımsız değişkenler var") };
 
     const isDesktop = s.vw >= 880;
     const contentW = Math.min(s.vw - (isDesktop ? 240 : 0), 1440) - 32;

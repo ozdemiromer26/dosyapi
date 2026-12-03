@@ -32,6 +32,9 @@ export function buildSheets(c: Ctx): () => Vals {
           pafta: f.prPafta !== undefined ? f.prPafta : (d.pafta || ""),
           mahalle: f.prMahalle !== undefined ? f.prMahalle : (d.mahalle || ""),
           street: f.prStreet !== undefined ? f.prStreet : (d.street || ""),
+          province: f.prIl !== undefined ? f.prIl : (d.province || ""),
+          district: f.prIlce !== undefined ? f.prIlce : (d.district || ""),
+          municipality: f.prBelediye !== undefined ? f.prBelediye : (d.municipality || ""),
           status: f.prStatus !== undefined ? f.prStatus : (d.status || ""),
           note: f.prNote !== undefined ? f.prNote : (d.note || ""),
           yibf: f.prYibf !== undefined ? f.prYibf : (d.yibf || ""),
@@ -70,6 +73,7 @@ export function buildSheets(c: Ctx): () => Vals {
           id: d.id || "",
           title: f.coTitle !== undefined ? f.coTitle : (d.title || ""), owner: f.coOwner !== undefined ? f.coOwner : (d.owner || ""),
           ownerTc: f.coOwnerTc !== undefined ? f.coOwnerTc : (d.ownerTc || ""),
+          phone: f.coPhone !== undefined ? f.coPhone : (d.phone || ""),
           licence: f.coLicence !== undefined ? f.coLicence : (d.licence || ""), rank: f.coRank !== undefined ? f.coRank : (d.rank || ""),
           address: f.coAddress !== undefined ? f.coAddress : (d.address || ""),
         };

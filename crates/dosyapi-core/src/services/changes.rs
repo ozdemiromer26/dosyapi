@@ -138,6 +138,9 @@ pub fn field_labels(fields: &[String]) -> String {
         "owner" => "Yetkili",
         "ownerTc" => "Yetkili TC",
         "yibf" => "YİBF no",
+        "province" => "İl",
+        "district" => "İlçe",
+        "municipality" => "Belediye",
         "inspectionId" => "Yapı denetim",
         "inspectors" => "Denetçiler",
         "licence" => "Yetki belgesi",
@@ -169,6 +172,7 @@ fn contractor_from(id: &str, input: ContractorInput) -> Contractor {
         title: input.title,
         owner: input.owner,
         owner_tc: input.owner_tc,
+        phone: input.phone,
         licence: input.licence,
         rank: input.rank,
         address: input.address,
@@ -303,6 +307,9 @@ pub fn normalize_project(input: &ProjectInput) -> AppResult<ProjectInput> {
             validate::uuid(&input.inspection_id)
                 .map_err(|_| AppError::validation("Yapı denetim firması bulunamadı."))?
         },
+        province: validate::text(&input.province, "İl", 60)?,
+        district: validate::text(&input.district, "İlçe", 80)?,
+        municipality: validate::text(&input.municipality, "Belediye", 120)?,
     })
 }
 
@@ -347,6 +354,7 @@ pub fn normalize_contractor(input: &ContractorInput) -> AppResult<ContractorInpu
         licence: validate::text(&input.licence, "Yetki belge no", 64)?,
         rank: validate::text(&input.rank, "Sınıf", 16)?,
         address: validate::text(&input.address, "Adres", 300)?,
+        phone: validate::phone(&input.phone)?,
     })
 }
 
@@ -411,6 +419,9 @@ impl ChangeApplier {
             pafta: input.pafta,
             mahalle: input.mahalle,
             street: input.street,
+            province: input.province,
+            district: input.district,
+            municipality: input.municipality,
             status: input.status,
             done: input.status.is_done(),
             note: input.note,
@@ -672,6 +683,7 @@ mod tests {
             licence: "1".into(),
             rank: "B".into(),
             address: "X".into(),
+            phone: String::new(),
         }
     }
 

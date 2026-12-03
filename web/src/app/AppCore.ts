@@ -658,6 +658,7 @@ export class AppCore extends React.Component<any, any> {
       const docs = s.docTypes.map(d => d.name + ": " + ((o.docs || {})[d.id] ? tx("var") : d.required ? tx("EKSİK") : "—")).join(", ");
       return [
         { k: tx("İnşaat adı"), v: o.name }, { k: tx("Müteahhit firma"), v: o.contractor },
+        { k: tx("İl / İlçe"), v: [o.province, o.district].filter(Boolean).join(" / ") || "—" }, { k: tx("Belediye"), v: o.municipality || "—" },
         { k: tx("Mahalle"), v: o.mahalle || "—" }, { k: tx("Cadde / sokak"), v: o.street || "—" },
         { k: tx("Ada / Parsel"), v: o.ada + " / " + o.parsel },
         { k: tx("YİBF no"), v: o.yibf || "—" }, { k: tx("Yapı denetim firması"), v: o.inspection || "—" },
@@ -672,7 +673,7 @@ export class AppCore extends React.Component<any, any> {
       { k: tx("Meslek"), v: (o.jobs || []).join(", ") }, { k: tx("Şirket"), v: o.company }, { k: tx("Telefon"), v: o.phone },
     ];
     return [
-      { k: tx("Firma unvanı"), v: o.title }, { k: tx("Yetkili"), v: o.owner }, { k: tx("Yetkili TC"), v: o.ownerTc || "—" },
+      { k: tx("Firma unvanı"), v: o.title }, { k: tx("Yetkili"), v: o.owner }, { k: tx("Yetkili TC"), v: o.ownerTc || "—" }, { k: tx("Telefon"), v: o.phone || "—" },
       { k: tx("Yetki belge no"), v: o.licence }, { k: tx("Sınıfı"), v: o.rank }, { k: tx("Adres"), v: o.address },
     ];
   }

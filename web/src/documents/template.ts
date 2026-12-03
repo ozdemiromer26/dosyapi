@@ -5,8 +5,8 @@ import { cleanHtml } from "./sanitize";
 const anyList = (x: any): any[] => Array.from(x);
 export const VAR_GROUPS = [
   { id: "genel", label: "Genel", short: "", ctx: ["project", "authors", "contractor"], items: [["genel.tarih", "Bugünün tarihi"], ["genel.tarihUzun", "Tarih (uzun)"], ["genel.sirket", "Şirket adı"], ["genel.belgeNo", "Belge no"]] },
-  { id: "proje", label: "Proje", short: "", ctx: ["project", "authors"], items: [["proje.adi", "Proje adı"], ["proje.ada", "Ada no"], ["proje.parsel", "Parsel no"], ["proje.pafta", "Pafta no"], ["proje.mahalle", "Mahalle"], ["proje.cadde", "Cadde / sokak"], ["proje.adres", "Proje adresi"], ["proje.yibf", "YİBF no"], ["proje.durum", "Proje durumu"], ["proje.belgeDurumu", "Belge durumu"], ["proje.not", "Proje notu"]] },
-  { id: "muteahhit", label: "Müteahhit", short: "Müteahhit", ctx: ["project", "authors", "contractor"], items: [["muteahhit.unvan", "Firma unvanı"], ["muteahhit.yetkili", "Yetkili"], ["muteahhit.yetkiliTc", "Yetkili TC No"], ["muteahhit.yetkiNo", "Yetki belge no"], ["muteahhit.sinif", "Sınıfı"], ["muteahhit.adres", "Adres"]] },
+  { id: "proje", label: "Proje", short: "", ctx: ["project", "authors"], items: [["proje.adi", "Proje adı"], ["proje.ada", "Ada no"], ["proje.parsel", "Parsel no"], ["proje.pafta", "Pafta no"], ["proje.il", "İl"], ["proje.ilce", "İlçe"], ["proje.belediye", "Belediye"], ["proje.mahalle", "Mahalle"], ["proje.cadde", "Cadde / sokak"], ["proje.adres", "Proje adresi"], ["proje.yibf", "YİBF no"], ["proje.durum", "Proje durumu"], ["proje.belgeDurumu", "Belge durumu"], ["proje.not", "Proje notu"]] },
+  { id: "muteahhit", label: "Müteahhit", short: "Müteahhit", ctx: ["project", "authors", "contractor"], items: [["muteahhit.unvan", "Firma unvanı"], ["muteahhit.yetkili", "Yetkili"], ["muteahhit.yetkiliTc", "Yetkili TC No"], ["muteahhit.yetkiNo", "Yetki belge no"], ["muteahhit.sinif", "Sınıfı"], ["muteahhit.telefon", "Telefon"], ["muteahhit.adres", "Adres"]] },
   { id: "yapiDenetim", label: "Yapı denetim", short: "Yapı denetim", ctx: ["project", "authors"], items: [["yapiDenetim.firma", "Firma adı"], ["yapiDenetim.telefon", "Telefon"], ["yapiDenetim.yibf", "YİBF no"]] },
   { id: "mimar", label: "Projenin mimarı", short: "Mimar", ctx: ["project", "authors"], items: [["mimar.adSoyad", "Ad Soyad"], ["mimar.tc", "TC No"], ["mimar.sicil", "Oda sicil no"], ["mimar.telefon", "Telefon"], ["mimar.sirket", "Büro / şirket"], ["mimar.adres", "Adres"]] },
   { id: "muellif", label: "Müellif (ilk seçili)", short: "Müellif", ctx: ["authors"], items: [["muellif.adSoyad", "Ad Soyad"], ["muellif.tc", "TC No"], ["muellif.meslek", "Meslek"], ["muellif.sicil", "Oda sicil no"], ["muellif.telefon", "Telefon"], ["muellif.sirket", "Büro / şirket"], ["muellif.adres", "Adres"]] },
@@ -16,7 +16,7 @@ export const VAR_GROUPS = [
 export const LISTS = {
   muellifler: { label: "Müellifler", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["adSoyad", "Ad Soyad"], ["meslek", "Meslek"], ["tc", "TC No"], ["telefon", "Telefon"], ["sirket", "Büro / şirket"], ["sicil", "Oda sicil no"], ["adres", "Adres"]] },
   // Kayıtlar ekranında seçilen müteahhitler (tek müteahhitte de bir satır).
-  muteahhitler: { label: "Müteahhitler", ctx: ["contractor"], fields: [["sira", "Sıra"], ["unvan", "Firma unvanı"], ["yetkili", "Yetkili"], ["yetkiliTc", "Yetkili TC No"], ["yetkiNo", "Yetki belge no"], ["sinif", "Sınıfı"], ["adres", "Adres"]] },
+  muteahhitler: { label: "Müteahhitler", ctx: ["contractor"], fields: [["sira", "Sıra"], ["unvan", "Firma unvanı"], ["yetkili", "Yetkili"], ["yetkiliTc", "Yetkili TC No"], ["yetkiNo", "Yetki belge no"], ["sinif", "Sınıfı"], ["telefon", "Telefon"], ["adres", "Adres"]] },
   // Projenin yapı denetim firmasındaki denetçiler.
   denetciler: { label: "Denetçiler", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"]] },
   arsaSahipleri: { label: "Arsa sahipleri", ctx: ["project"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"], ["telefon", "Telefon"], ["adres", "Adres"], ["hisse", "Hisse"], ["imza", "İmza alanı"]] },
@@ -24,6 +24,9 @@ export const LISTS = {
 /** Meslek müellifleri: Şirket Ayarları'ndaki her meslek için ayrı değişken grubu. Anahtar
  *  meslek adını taşır ("meslek[İnşaat Mühendisi].adSoyad"); belge, projede o mesleğe atanan
  *  müellifle dolar. Eski "mimar.*" anahtarları kayıtlı şablonlarda çalışmaya devam eder. */
+/** Paragraftan sonraki varsayılan boşluk (pt); şablonda paraAfter yoksa kullanılır. */
+export const PARA_DEF = 6;
+export const paraPt = (t) => (t && typeof t.paraAfter === "number" ? t.paraAfter : PARA_DEF);
 export const PROF_FIELDS = [["adSoyad", "Ad Soyad"], ["tc", "TC No"], ["sicil", "Oda sicil no"], ["telefon", "Telefon"], ["sirket", "Büro / şirket"], ["adres", "Adres"]];
 export const PROF_RE = /^meslek\[([^\]]+)\]\.(\w+)$/;
 export const profKey = (p, f) => "meslek[" + p + "]." + f;
@@ -61,6 +64,39 @@ export const tplNeeds = (t) => {
   if (contractor || generic) contexts.push("contractor");
   return { project, author, contractor, profs, generic, contexts };
 };
+/** İçe aktarılan şablonda bu kurulumda karşılığı olmayan değişkenler: tanımlı olmayan meslek
+ *  gruplarına ait anahtarlar (meslek → anahtar sayısı) ve hiç tanınmayan anahtarlar. Tanınmayan
+ *  bir liste satırı (data-repeat) "liste[]" olarak raporlanır. */
+export const tplUnknown = (t, profs) => {
+  const have = new Set(profs || []), miss = {}, unknown = [];
+  const html = [t.header, t.body, t.footer].map(x => x || "").join("");
+  const add = (k) => { if (unknown.indexOf(k) < 0) unknown.push(k); };
+  html.replace(/data-(v|repeat)="([^"]*)"/g, (_m, kind, raw) => {
+    const k = unesc(raw);
+    if (kind === "repeat") { if (!LISTS[k]) add(k + "[]"); return ""; }
+    const pm = PROF_RE.exec(k);
+    if (pm) {
+      if (!PROF_FIELDS.some(f => f[0] === pm[2])) add(k);
+      else if (!have.has(pm[1])) miss[pm[1]] = (miss[pm[1]] || 0) + 1;
+      return "";
+    }
+    const lm = /^(\w+)\[\]\.(\w+)$/.exec(k);
+    if (lm) { const L = LISTS[lm[1]]; if (!L || !L.fields.some(f => f[0] === lm[2])) add(k); return ""; }
+    const G = VAR_GROUPS.find(g => g.id === k.split(".")[0]);
+    if (!G || !G.items.some(it => it[0] === k)) add(k);
+    return "";
+  });
+  return { profs: Object.keys(miss), counts: miss, unknown };
+};
+/** Seçilen değişkenleri düz metne çevirir: çip, görünen etiketiyle aynı metin olur ve çevresindeki
+ *  biçimi korur; tanınmayan liste satırı sıradan satıra döner. */
+export const varsToText = (html, pick) => {
+  if (!html) return html || "";
+  const doc = new DOMParser().parseFromString("<body>" + html + "</body>", "text/html");
+  anyList(doc.body.querySelectorAll("[data-v]")).forEach((n) => { const k = n.getAttribute("data-v"); if (pick(k)) n.replaceWith(doc.createTextNode(varLabel(k))); });
+  anyList(doc.body.querySelectorAll("[data-repeat]")).forEach((n) => { if (pick(n.getAttribute("data-repeat") + "[]")) n.removeAttribute("data-repeat"); });
+  return doc.body.innerHTML;
+};
 export const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const varLabel = (key) => {
   const m = /^(\w+)\[\]\.(\w+)$/.exec(key || "");
@@ -89,7 +125,7 @@ export const SIG = (pos, label) => pos === "two"
   : '<table data-sig="1" style="margin:30px ' + (pos === "left" ? "auto 0 0" : "0 0 auto") + ';border-collapse:collapse"><tbody><tr><td style="width:62mm;height:15mm;border-bottom:1px solid #222"></td></tr><tr><td style="text-align:center;padding-top:5px">' + label + "</td></tr></tbody></table>";
 export const HDR = () => '<table style="width:100%;border-collapse:collapse"><tbody><tr><td style="padding:0 0 6px;border-bottom:2px solid #2a3180;font-size:13pt;font-weight:700">' + V("genel.sirket") + '</td><td style="padding:0 0 6px;border-bottom:2px solid #2a3180;text-align:right;font-size:9pt;color:#555">' + V("genel.belgeNo") + "<br>" + V("genel.tarih") + "</td></tr></tbody></table>";
 export const TPL_BASE = () => ({ size: "A4", orient: "portrait", margins: { t: 20, r: 20, b: 20, l: 22 }, font: FONTS[0][0], fontSize: 12, pageNo: true, pageNoPos: "right", updated: "" });
-export const blankTpl = () => ({ ...TPL_BASE(), id: uid(), name: tx("Yeni şablon"), contexts: ["project"], header: HDR(), body: "<p><br></p>", footer: "" });
+export const blankTpl = () => ({ ...TPL_BASE(), id: uid(), name: tx("Yeni şablon"), contexts: ["project"], paraAfter: PARA_DEF, header: HDR(), body: "<p><br></p>", footer: "" });
 export const geom = (t) => {
   const ps = PAGE_SIZES[t.size] || PAGE_SIZES.A4, land = t.orient === "landscape";
   const m = Object.assign({ t: 20, r: 20, b: 20, l: 20 }, t.margins || {});

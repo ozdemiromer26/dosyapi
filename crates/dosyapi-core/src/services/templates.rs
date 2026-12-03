@@ -56,6 +56,14 @@ impl TemplateService {
                 "Yazı boyutu 6 ile 96 arasında olmalı.",
             ));
         }
+        if template
+            .para_after
+            .is_some_and(|v| !(0.0..=72.0).contains(&v))
+        {
+            return Err(AppError::validation(
+                "Paragraf aralığı 0 ile 72 pt arasında olmalı.",
+            ));
+        }
         let m = &template.margins;
         if [m.t, m.r, m.b, m.l]
             .iter()

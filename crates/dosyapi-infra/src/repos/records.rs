@@ -71,6 +71,9 @@ impl Db {
             pafta: r.try_get("pafta").map_err(db_err)?,
             mahalle: r.try_get("mahalle").map_err(db_err)?,
             street: r.try_get("street").map_err(db_err)?,
+            province: r.try_get("province").map_err(db_err)?,
+            district: r.try_get("district").map_err(db_err)?,
+            municipality: r.try_get("municipality").map_err(db_err)?,
             status: ProjectStatus::parse(&status)
                 .ok_or_else(|| AppError::internal("geçersiz proje durumu"))?,
             done: r.try_get("done").map_err(db_err)?,
@@ -174,8 +177,8 @@ impl ProjectRepo for Db {
 
     async fn insert(&self, p: &Project) -> AppResult<()> {
         sqlx::query(
-            "INSERT INTO projects (id, name, contractor_id, ada, parsel, pafta, mahalle, street, status, done, note, people_enc, created_at, updated_at, yibf, inspection_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO projects (id, name, contractor_id, ada, parsel, pafta, mahalle, street, status, done, note, people_enc, created_at, updated_at, yibf, inspection_id, province, district, municipality)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&p.id)
         .bind(&p.name)
@@ -193,6 +196,9 @@ impl ProjectRepo for Db {
         .bind(p.updated_at)
         .bind(&p.yibf)
         .bind(optional_id(&p.inspection_id))
+        .bind(&p.province)
+        .bind(&p.district)
+        .bind(&p.municipality)
         .execute(&self.pool)
         .await
         .map_err(db_err)?;
@@ -202,7 +208,8 @@ impl ProjectRepo for Db {
     async fn update(&self, p: &Project) -> AppResult<()> {
         sqlx::query(
             "UPDATE projects SET name = ?, contractor_id = ?, ada = ?, parsel = ?, pafta = ?, mahalle = ?, street = ?, status = ?,
-             done = ?, note = ?, people_enc = ?, updated_at = ?, yibf = ?, inspection_id = ? WHERE id = ?",
+             done = ?, note = ?, people_enc = ?, updated_at = ?, yibf = ?, inspection_id = ?, province = ?, district = ?,
+             municipality = ? WHERE id = ?",
         )
         .bind(&p.name)
         .bind(&p.contractor_id)
@@ -218,6 +225,9 @@ impl ProjectRepo for Db {
         .bind(p.updated_at)
         .bind(&p.yibf)
         .bind(optional_id(&p.inspection_id))
+        .bind(&p.province)
+        .bind(&p.district)
+        .bind(&p.municipality)
         .bind(&p.id)
         .execute(&self.pool)
         .await
@@ -361,6 +371,10 @@ fn contractor_ctx(id: &str) -> String {
     format!("contractors.owner_tc:{id}")
 }
 
+fn contractor_phone_ctx(id: &str) -> String {
+    format!("contractors.phone:{id}")
+}
+
 fn inspection_ctx(id: &str) -> String {
     format!("inspections.people:{id}")
 }
@@ -369,12 +383,16 @@ impl Db {
     fn contractor_from(&self, r: &SqliteRow) -> AppResult<Contractor> {
         let id: String = r.try_get("id").map_err(db_err)?;
         let owner_tc: Option<Vec<u8>> = r.try_get("owner_tc_enc").map_err(db_err)?;
+        let phone: Option<Vec<u8>> = r.try_get("phone_enc").map_err(db_err)?;
         Ok(Contractor {
             title: r.try_get("title").map_err(db_err)?,
             owner: r.try_get("owner").map_err(db_err)?,
             owner_tc: self
                 .cipher
                 .decrypt_text(&contractor_ctx(&id), owner_tc.as_deref())?,
+            phone: self
+                .cipher
+                .decrypt_text(&contractor_phone_ctx(&id), phone.as_deref())?,
             licence: r.try_get("licence").map_err(db_err)?,
             rank: r.try_get("rank").map_err(db_err)?,
             address: r.try_get("address").map_err(db_err)?,
@@ -420,7 +438,7 @@ impl ContractorRepo for Db {
     }
 
     async fn insert(&self, c: &Contractor) -> AppResult<()> {
-        sqlx::query("INSERT INTO contractors (id, title, owner, owner_tc_enc, licence, rank, address) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        sqlx::query("INSERT INTO contractors (id, title, owner, owner_tc_enc, licence, rank, address, phone_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
             .bind(&c.id)
             .bind(&c.title)
             .bind(&c.owner)
@@ -428,6 +446,7 @@ impl ContractorRepo for Db {
             .bind(&c.licence)
             .bind(&c.rank)
             .bind(&c.address)
+            .bind(self.cipher.encrypt_text(&contractor_phone_ctx(&c.id), &c.phone)?)
             .execute(&self.pool)
             .await
             .map_err(db_err)?;
@@ -435,13 +454,14 @@ impl ContractorRepo for Db {
     }
 
     async fn update(&self, c: &Contractor) -> AppResult<()> {
-        sqlx::query("UPDATE contractors SET title = ?, owner = ?, owner_tc_enc = ?, licence = ?, rank = ?, address = ? WHERE id = ?")
+        sqlx::query("UPDATE contractors SET title = ?, owner = ?, owner_tc_enc = ?, licence = ?, rank = ?, address = ?, phone_enc = ? WHERE id = ?")
             .bind(&c.title)
             .bind(&c.owner)
             .bind(self.cipher.encrypt_text(&contractor_ctx(&c.id), &c.owner_tc)?)
             .bind(&c.licence)
             .bind(&c.rank)
             .bind(&c.address)
+            .bind(self.cipher.encrypt_text(&contractor_phone_ctx(&c.id), &c.phone)?)
             .bind(&c.id)
             .execute(&self.pool)
             .await

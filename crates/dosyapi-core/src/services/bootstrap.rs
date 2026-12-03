@@ -127,6 +127,7 @@ fn mask_project(project: &mut Project) {
 
 fn mask_contractor(contractor: &mut Contractor) {
     contractor.owner_tc = mask(&contractor.owner_tc);
+    contractor.phone = mask(&contractor.phone);
 }
 
 fn mask_inspection(inspection: &mut Inspection) {

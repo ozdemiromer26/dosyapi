@@ -58,6 +58,9 @@ try:
     check("müellifler korundu", [a["tc"] for a in after["authors"]] == [a["tc"] for a in before["authors"]])
     c = after["contractors"][0]
     check("eski müteahhitte yetkili TC boş", c["ownerTc"] == "" and c["title"] == before["contractors"][0]["title"], c)
+    check("eski müteahhitte telefon boş", c.get("phone") == "", c)
+    check("eski projede il, ilçe, belediye boş", all(p_new.get(k) == "" for k in ("province", "district", "municipality")), p_new)
+    check("eski şablonlar okunuyor, paragraf aralığı yok", len(after["templates"]) == len(before["templates"]) and all("paraAfter" not in t for t in after["templates"]), [t.get("name") for t in after["templates"]])
     check("yapı denetim listesi boş", after["inspections"] == [], after.get("inspections"))
     pm = lab.client().login("pm@sirket.test", creds["pm"])
     queued = next((p for p in pm.refresh()["pendings"] if p["entity"] == "project"), None)
@@ -70,6 +73,12 @@ try:
     fid = r.json().get("id")
     r = admin.put(f"/projects/{pid}", P.project_body(note="eski sürüm talebi", yibf="7654321", inspectionId=fid))
     p_new = next(p for p in admin.refresh()["projects"] if p["id"] == pid)
+    rc = admin.put(f"/contractors/{c['id']}", {"title": c["title"], "owner": c["owner"], "phone": "05321234567"})
+    c2 = next(x for x in admin.refresh()["contractors"] if x["id"] == c["id"])
+    check("göç sonrası müteahhit telefonu yazılabiliyor", rc.status == 200 and c2["phone"] == "05321234567", (rc.text, c2))
+    r2 = admin.put(f"/projects/{pid}", P.project_body(note="eski sürüm talebi", yibf="7654321", inspectionId=fid, province="Ankara", district="Çankaya", municipality="Çankaya Belediyesi"))
+    p_loc = next(p for p in admin.refresh()["projects"] if p["id"] == pid)
+    check("göç sonrası il, ilçe, belediye yazılabiliyor", r2.status == 200 and p_loc["province"] == "Ankara" and p_loc["municipality"] == "Çankaya Belediyesi", (r2.text, p_loc))
     check("göç sonrası YİBF ve firma yazılabiliyor", r.status == 200 and p_new["yibf"] == "7654321" and p_new["inspection"] == "Göç Denetim", (r.text, p_new))
 
     # v0.1.0 yedeği yeni sürümle doğrulanıp geri yükleniyor (eski yedek kabul edilmeli).

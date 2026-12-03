@@ -72,7 +72,7 @@ export function buildRecords(c: Ctx): () => Vals {
           checkStyle: a.checkStyle, checkMark: a.checkMark, onSelect: a.onSelect, onDoc: a.onDoc, onEdit: a.onEdit, onDelete: a.onDelete, canWrite: a.canWrite,
         }))
       : contractorsList.map(x => ({
-          id: x.id, title: x.title, sub: [x.owner, x.rank ? tx("Sınıf") + " " + x.rank : ""].filter(Boolean).join(" · "), on: x.on,
+          id: x.id, title: x.title, sub: [x.owner, tel(x.phone), x.rank ? tx("Sınıf") + " " + x.rank : ""].filter(Boolean).join(" · "), on: x.on,
           k1: tx("Yetki No"), v1: x.licence || "—", k2: tx("Adres"), k2s: tx("Adres"), v2: x.address || "—",
           checkStyle: x.checkStyle, checkMark: x.checkMark, onSelect: x.onSelect, onDoc: x.onDoc, onEdit: x.onEdit, onDelete: x.onDelete, canWrite: x.canWrite,
         }));

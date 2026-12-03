@@ -300,6 +300,10 @@ pub struct Project {
     pub pafta: String,
     pub mahalle: String,
     pub street: String,
+    /// İl, ilçe ve belediye (yapının bulunduğu yer).
+    pub province: String,
+    pub district: String,
+    pub municipality: String,
     pub status: ProjectStatus,
     pub done: bool,
     pub note: String,
@@ -337,6 +341,12 @@ pub struct ProjectInput {
     pub yibf: String,
     #[serde(default)]
     pub inspection_id: Id,
+    #[serde(default)]
+    pub province: String,
+    #[serde(default)]
+    pub district: String,
+    #[serde(default)]
+    pub municipality: String,
 }
 
 impl Project {
@@ -355,6 +365,9 @@ impl Project {
             proxy: self.proxy.clone(),
             yibf: self.yibf.clone(),
             inspection_id: self.inspection_id.clone(),
+            province: self.province.clone(),
+            district: self.district.clone(),
+            municipality: self.municipality.clone(),
         }
     }
 }
@@ -424,6 +437,8 @@ pub struct Contractor {
     pub owner: String,
     /// Yetkilinin TC kimlik no'su (diskte şifreli).
     pub owner_tc: String,
+    /// Firma telefonu (diskte şifreli).
+    pub phone: String,
     pub licence: String,
     pub rank: String,
     pub address: String,
@@ -443,6 +458,8 @@ pub struct ContractorInput {
     pub rank: String,
     #[serde(default)]
     pub address: String,
+    #[serde(default)]
+    pub phone: String,
 }
 
 impl Contractor {
@@ -451,6 +468,7 @@ impl Contractor {
             title: self.title.clone(),
             owner: self.owner.clone(),
             owner_tc: self.owner_tc.clone(),
+            phone: self.phone.clone(),
             licence: self.licence.clone(),
             rank: self.rank.clone(),
             address: self.address.clone(),
@@ -862,6 +880,10 @@ pub struct Template {
     pub font_size: f64,
     pub page_no: bool,
     pub page_no_pos: String,
+    /// Paragraftan sonraki boşluk (pt). Yoksa arayüz varsayılanı (6 pt) kullanılır;
+    /// v0.1.3 öncesi kayıtlarda alan bulunmaz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub para_after: Option<f64>,
     #[serde(default)]
     pub header: String,
     #[serde(default)]

@@ -2,7 +2,7 @@
 // Belge şablonu düzenleyicisi: içerik alanları, seçim, tablo ve geçmiş işlemleri.
 import { tx, LOC } from "../i18n";
 import { SIZES, FONTS } from "../domain/constants";
-import { V, TABLE, PB_HTML, varLabel, SLOT_ZOOM, CHIP_CSS } from "../documents/template";
+import { V, TABLE, PB_HTML, varLabel, SLOT_ZOOM, CHIP_CSS, geom } from "../documents/template";
 import { cleanHtml } from "../documents/sanitize";
 import { AppCore } from "./AppCore";
 
@@ -31,6 +31,7 @@ export class EditorController extends AppCore {
       if (!el) { delete this._ze[z]; return; }
       this._ze[z] = el;
       el.contentEditable = "true"; el.spellcheck = false; el.dataset.docEdit = "1";
+      this.watchPages(el);
       el.innerHTML = cleanHtml(this._zh[z] || "");
       this.relabel(el);
       el.oninput = () => { this.syncZones(false, true); this.keepCaretVisible(); };
@@ -55,6 +56,68 @@ export class EditorController extends AppCore {
         else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); this.histGo(1); }
       };
     });
+  }
+  /** Sayfa sınırları: düzenleyicide gövde, belge çıktısındaki gibi sayfalara bölünür ve her sınır
+   *  kesikli çizgiyle gösterilir. Hesap paginate() ile aynı: sayfa başına gövde yüksekliği kağıt
+   *  yüksekliğinden kenar boşlukları, üst bilgi ve alt bilgi (sayfa numarası dahil) düşülerek bulunur;
+   *  sığmayan blok sonraki sayfaya geçer, uzun tablo satır satır bölünür, elle sayfa sonu sayacı
+   *  sıfırlar. Son sayfa da tam boyda görünsün diye gövdeye en az yükseklik verilir (kaydedilmez). */
+  marksRef() { return this._mr || (this._mr = (el) => { this._marks = el; if (el) this.schedPages(); }); }
+  watchPages(el) {
+    if (typeof ResizeObserver === "undefined") return;
+    if (!this._pro) this._pro = new ResizeObserver(() => this.schedPages());
+    this._pro.observe(el);
+  }
+  schedPages() {
+    if (this._prf) return;
+    this._prf = requestAnimationFrame(() => { this._prf = 0; try { this.pageMarks(); } catch (e) {} });
+  }
+  pageMarks() {
+    const mk = this._marks, ze = this._ze || {}, body = ze.body, d = this.state.tplDraft;
+    if (!mk || !d || !body || !body.isConnected || this.state.tplMode === "preview") return;
+    const g = geom(d), px = (mm) => mm * 3.7795, has = (el) => !!el && !!el.textContent.trim() || !!(el && el.querySelector("img,table,[data-v]"));
+    const hH = has(ze.header) ? ze.header.offsetHeight + 10 : 0;
+    const fH = (has(ze.footer) ? ze.footer.offsetHeight : 0) + (d.pageNo ? 23 : 0);
+    const cap = Math.max(60, px(g.h) - px(g.m.t) - px(g.m.b) - hH - (fH ? fH + 10 : 0));
+    // marks: otomatik sınırlar (y, yeni sayfanın no'su); gaps: çerçevenin kesildiği aralıklar
+    // (otomatik sınır çizgisi ya da elle eklenen sayfa sonu öğesi).
+    const marks = [], gaps = [];
+    let top = body.offsetTop, page = 1;
+    const brk = (y) => { page++; marks.push({ y, n: page }); gaps.push([y - 9, y + 3]); top = y; };
+    Array.from(body.children).forEach((el: any) => {
+      if (el.hasAttribute("data-float")) return;
+      const t = el.offsetTop, b = t + el.offsetHeight;
+      if (el.hasAttribute("data-pb")) { top = b; page++; gaps.push([t, b]); return; }
+      if (b - top <= cap) return;
+      if (el.tagName === "TABLE") {
+        Array.from(el.rows).forEach((r: any) => {
+          const rt = t + r.offsetTop, rb = rt + r.offsetHeight;
+          if (rb - top > cap && rt > top + 1) brk(rt);
+        });
+      } else if (t > top + 1) brk(t);
+      while (b - top > cap + 1) brk(top + cap);
+    });
+    // Son sayfa tam boy: gövde en az son sayfanın sonuna kadar uzanır.
+    const need = Math.round(top - body.offsetTop + cap);
+    if (Math.abs((parseFloat(body.style.minHeight) || 0) - need) > 1) body.style.minHeight = need + "px";
+    // Kenar boşlukları: kenar alanları hafifçe gölgelenir, her sayfanın yazı alanı noktalı
+    // çerçeveyle gösterilir (Word'deki metin sınırları gibi). Sayfa sınırında bir sayfanın alt ve
+    // sonrakinin üst boşluğu çıktıda araya girer; düzenleyicide yer kaplamaz, çerçeve orada kesilir.
+    const paper = mk.parentElement, cs = getComputedStyle(paper), pd = (k) => Math.round(parseFloat(cs[k]) || 0);
+    const pT = pd("paddingTop"), pR = pd("paddingRight"), pB = pd("paddingBottom"), pL = pd("paddingLeft"), H = paper.clientHeight;
+    const tint = "position:absolute;background:rgba(98,110,170,.05)";
+    let html = '<div style="' + tint + ';left:0;right:0;top:0;height:' + pT + 'px"></div>'
+      + '<div style="' + tint + ';left:0;right:0;bottom:0;height:' + pB + 'px"></div>'
+      + '<div style="' + tint + ';left:0;width:' + pL + 'px;top:' + pT + 'px;bottom:' + pB + 'px"></div>'
+      + '<div style="' + tint + ';right:0;width:' + pR + 'px;top:' + pT + 'px;bottom:' + pB + 'px"></div>';
+    let from = pT;
+    gaps.sort((x, y) => x[0] - y[0]).concat([[H - pB, H]]).forEach(([ga, gb]) => {
+      const a = Math.round(from), b = Math.round(ga); from = Math.max(from, gb);
+      if (b - a > 4) html += '<div style="position:absolute;left:' + (pL - 1) + 'px;right:' + (pR - 1) + 'px;top:' + (a - 1) + 'px;height:' + (b - a + 2) + 'px;box-sizing:border-box;border:1px dotted #aab1d0"></div>';
+    });
+    html += marks.map(({ y, n }) => '<div style="position:absolute;left:0;right:0;top:' + Math.round(y - 3) + 'px;border-top:1.5px dashed #9aa3c7;height:0"><span style="position:absolute;right:8px;top:-8px;background:#fff;padding:0 6px;font-family:Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.5px;line-height:16px;color:#8a90b0">' + tx("SAYFA") + " " + n + "</span></div>").join("");
+    if (mk._h !== html) { mk.innerHTML = html; mk._h = html; }
+    if (this.state.edPages !== page) this.setState({ edPages: page });
   }
   /** Yazarken imleç üstteki şeridin ve alttaki yakınlaştırma çubuğunun arkasında kalmasın:
    *  tarayıcı imleci pencere kenarına kadar kaydırır, yapışkan çubukları hesaba katmaz. */
@@ -144,6 +207,7 @@ export class EditorController extends AppCore {
   chipsIn(el, r) { return r && !r.collapsed ? Array.from(el.querySelectorAll("[data-v]")).filter(ch => r.intersectsNode(ch)) : []; }
   syncZones(silent, typing) {
     const ze = this._ze || {};
+    this.schedPages();
     Object.keys(ze).forEach(z => { this._zh[z] = ze[z].innerHTML.replace(/ data-on="1"/g, ""); });
     if (!silent && !this.state.tplDirty) this.setState({ tplDirty: true });
     if (!silent) this.histPush(typing);
@@ -337,6 +401,7 @@ export class EditorController extends AppCore {
     const al = cs ? (n.closest("p,h1,h2,h3,li,td,th,div") || n) : null, ta = al ? getComputedStyle(al).textAlign : "";
     const f = { b: q("bold"), i: q("italic"), u: q("underline"), s: q("strikeThrough"), sub: q("subscript"), sup: q("superscript"), ul: q("insertUnorderedList"), ol: q("insertOrderedList"),
       ta: ta === "start" ? "left" : ta === "end" ? "right" : ta, font: fo ? fo[0] : "", size: pt ? String(pt) : "", block: hb && ze[z].contains(hb) ? hb.tagName.toLowerCase() : "p",
+      pa: (() => { const pb = n && n.closest ? n.closest("p,h1,h2,h3,li") : null; const mb = pb && ze[z].contains(pb) ? pb.style.marginBottom : ""; return mb ? Math.round(parseFloat(mb) * (/px$/.test(mb) ? 0.75 : 1) * 2) / 2 : null; })(),
       va: inT ? getComputedStyle(cell).verticalAlign : "", chip: !!chip, ...tb, ...(inB ? this.boxState(tbox) : {}) };
     if (chip) { const w = getComputedStyle(chip); f.b = parseInt(w.fontWeight, 10) >= 600; f.i = w.fontStyle === "italic"; f.u = /underline/.test(getComputedStyle(chip.parentNode).textDecorationLine || ""); }
     if (inT) { try { const t = cell.closest("table"), ws = this.tblGrid(t), c0 = this.cellCol(cell); f.colW = Math.round(ws.slice(c0, c0 + (cell.colSpan || 1)).reduce((a, b) => a + b, 0)); f.rowH = this.rowMM(cell.parentNode); } catch (e) {} }

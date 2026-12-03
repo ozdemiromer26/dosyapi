@@ -174,6 +174,7 @@ export function buildDetail(c: Ctx): () => Vals {
           lockedNote: locked ? tx("Onay bekleyen bir değişiklik var; karara bağlanana kadar düzenlenemez.") : "",
           gridStyle: "display:grid;column-gap:20px;row-gap:14px;align-items:start;grid-template-columns:" + (wide ? "220px minmax(0,1fr)" : "minmax(0,1fr)"),
           address: [cur.mahalle, cur.street].filter(Boolean).join(" · ") || "—",
+          location: [[cur.district, cur.province].filter(Boolean).join(" / "), cur.municipality ? cur.municipality + (/belediye/i.test(cur.municipality) ? "" : " " + tx("Belediyesi")) : ""].filter(Boolean).join(" · "),
           plot: [
             { key: "pafta", label: tx("PAFTA"), value: cur.pafta || "—" },
             { key: "ada", label: tx("ADA"), value: cur.ada || "—" },
@@ -203,7 +204,7 @@ export function buildDetail(c: Ctx): () => Vals {
           },
           onPhotoRemove: () => app.removePhoto(cur.id),
           onEdit: () => {
-            ["inName", "inContractor", "inMahalle", "inStreet", "inPafta", "inAda", "inParsel", "inStatus", "inNote", "inYibf", "inInspection"].forEach(k => { delete app.fd[k]; });
+            ["inName", "inContractor", "inMahalle", "inStreet", "inPafta", "inAda", "inParsel", "inStatus", "inNote", "inYibf", "inInspection", "inIl", "inIlce", "inBelediye"].forEach(k => { delete app.fd[k]; });
             app.setState({ infoEdit: cur.id });
           },
           onCancel: () => app.setState({ infoEdit: null }),
@@ -218,6 +219,7 @@ export function buildDetail(c: Ctx): () => Vals {
             mahalle: val("inMahalle", cur.mahalle), street: val("inStreet", cur.street), pafta: val("inPafta", cur.pafta),
             ada: val("inAda", cur.ada), parsel: val("inParsel", cur.parsel), status: val("inStatus", cur.status), note: val("inNote", cur.note),
             yibf: val("inYibf", cur.yibf), inspectionId: val("inInspection", cur.inspectionId),
+            province: val("inIl", cur.province), district: val("inIlce", cur.district), municipality: val("inBelediye", cur.municipality),
           },
           inspectionOptions: (s.inspections || []).map(x => ({ id: x.id, name: x.name })),
           onInspection: (e) => { if (e.target.value === ADD_OPTION) { e.target.value = (cur && cur.inspectionId) || ""; app.goAddRecord("inspection"); } else app.fd[e.target.name] = e.target.value; },
@@ -233,6 +235,7 @@ export function buildDetail(c: Ctx): () => Vals {
               pafta: val("inPafta", cur.pafta).trim(), ada: val("inAda", cur.ada).trim(), parsel: val("inParsel", cur.parsel).trim(),
               status: val("inStatus", cur.status), note: val("inNote", cur.note),
               yibf: val("inYibf", cur.yibf).trim(), inspectionId: val("inInspection", cur.inspectionId),
+              province: val("inIl", cur.province).trim(), district: val("inIlce", cur.district).trim(), municipality: val("inBelediye", cur.municipality).trim(),
             };
             const miss = [["name", tx("İnşaat adı")], ["contractorId", tx("Müteahhit")], ["mahalle", tx("Mahalle")], ["street", tx("Cadde / sokak")], ["ada", tx("Ada no")], ["parsel", tx("Parsel no")]].filter(x => !String(payload[x[0]] || "").trim());
             if (miss.length) return app.toast(tx("Zorunlu alanlar eksik: ") + miss.map(x => x[1]).join(", "));

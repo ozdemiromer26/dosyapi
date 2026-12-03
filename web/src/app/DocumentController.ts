@@ -2,12 +2,15 @@
 // Belge üretimi: şablon doldurma, sayfalama, PDF, Word ve yazdırma.
 import { tx, LOC } from "../i18n";
 import { STATUS_LABEL } from "../domain/constants";
-import { geom, renderTpl, SLOT_ZOOM, esc, hasContent, tplNeeds } from "../documents/template";
+import { geom, renderTpl, SLOT_ZOOM, esc, hasContent, tplNeeds, paraPt, tplUnknown, varsToText, PROF_RE } from "../documents/template";
 import { htmlToDocx } from "../documents/docx";
 import { cleanHtml } from "../documents/sanitize";
 import { alignPrintBands, printFrame } from "../documents/print";
 import { tplPayload } from "../api/mappers";
 import { EditorController } from "./EditorController";
+
+/** .sablon dosyalarının biçim adı; dosyanın bir dosyapı şablonu olduğunu belirtir. */
+const SABLON_FORMAT = "dosyapi-sablon";
 
 export class DocumentController extends EditorController {
   openTpl(t, isNew) {
@@ -31,6 +34,61 @@ export class DocumentController extends EditorController {
       this.toast(tx("Şablon kaydedildi."));
       return true;
     } catch (e) { this.fail(e); return false; }
+  }
+  /** Şablonu .sablon dosyası olarak indirir: düz JSON, yalnızca düzen ve içerik (kimlik, tarih yok).
+   *  Görseller içerikte data: adresi olarak durduğu için dosya başka kuruluma taşınabilir. */
+  exportTpl(t) {
+    const keep = ["name", "size", "orient", "margins", "font", "fontSize", "pageNo", "pageNoPos", "paraAfter", "header", "body", "footer"];
+    const tpl = Object.fromEntries(keep.filter(k => t[k] !== undefined).map(k => [k, t[k]]));
+    const file = { format: SABLON_FORMAT, version: 1, app: (this.state.system || {}).version || "", template: tpl };
+    const name = (t.name || "sablon").replace(/[\\/:*?"<>|]+/g, "").trim() || "sablon";
+    this.saveBlob(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }), name + ".sablon");
+  }
+  /** .sablon dosyasını yeni şablon olarak ekler. İçerik sunucuda kaydetmeden önce temizlenir
+   *  (kalıcı XSS engeli); bağlı kayıtlar değişkenlerden yeniden türetilir. */
+  async importTpl(file) {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return this.toast(tx("Dosya çok büyük (en çok 4 MB)."));
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) { data = null; }
+    const t = data && data.format === SABLON_FORMAT && data.template && typeof data.template === "object" ? data.template : null;
+    if (!t || typeof t.name !== "string") return this.toast(tx("Bu dosya bir dosyapı şablonu değil."));
+    if (Number(data.version) > 1) return this.toast(tx("Bu şablon daha yeni bir sürümle hazırlanmış; önce uygulamayı güncelleyin."));
+    const names = new Set((this.state.templates || []).map(x => x.name));
+    let name = t.name.trim() || tx("İçe aktarılan şablon");
+    if (names.has(name)) { let n = 2; while (names.has(name + " (" + n + ")")) n++; name = name + " (" + n + ")"; }
+    const zones = { header: String(t.header || ""), body: String(t.body || ""), footer: String(t.footer || "") };
+    // Başka kurulumdan gelen şablon burada tanımlı olmayan meslek gruplarına ya da bu sürümün
+    // tanımadığı değişkenlere bağlı olabilir; öyleyse kullanıcıya ne yapılacağı sorulur.
+    const miss = tplUnknown(zones, this.state.professions);
+    if (miss.profs.length || miss.unknown.length) return this.setState({ sheet: { type: "tplImport", imp: { t, name, zones, ...miss } } });
+    return this.saveImported(t, name, zones);
+  }
+  /** İçe aktarma penceresindeki seçim. define: eksik meslekler Şirket Ayarları'na eklenir (zorunlu
+   *  değil olarak; mevcut projelerde belge üretimini engellemesin), tanınmayan değişkenler düz
+   *  metne çevrilir. Aksi halde eksik mesleklere ait değişkenler de düz metne çevrilir. */
+  async resolveImport(define) {
+    const imp = this.state.sheet && this.state.sheet.imp; if (!imp) return;
+    this.setState({ sheet: null });
+    const added = [];
+    if (define) {
+      for (const p of imp.profs) {
+        try { await this.api.post("/professions", { name: p, required: false }); added.push(p); }
+        catch (e) { this.fail(e); return; }
+      }
+    }
+    const drop = new Set(imp.unknown), lost = new Set(define ? [] : imp.profs);
+    const pick = (k) => drop.has(k) || (() => { const pm = PROF_RE.exec(k || ""); return !!pm && lost.has(pm[1]); })();
+    const zones = { header: varsToText(imp.zones.header, pick), body: varsToText(imp.zones.body, pick), footer: varsToText(imp.zones.footer, pick) };
+    await this.saveImported(imp.t, imp.name, zones, added);
+  }
+  async saveImported(t, name, zones, added?) {
+    const body = tplPayload({ ...t, ...zones, id: "", name, contexts: tplNeeds(zones).contexts });
+    try {
+      await this.api.put("/templates", body);
+      await this.refresh();
+      this.toast(tx("Şablon içe aktarıldı: ") + name + (added && added.length ? " · " + tx("Eklenen meslekler: ") + added.join(", ") : ""));
+    } catch (e) { this.fail(e); }
   }
   authorMiss(p) {
     const s = this.state, list = (p && p.assignments) || [];
@@ -83,12 +141,13 @@ export class DocumentController extends EditorController {
     put("genel", { tarih: pad(now.getDate()) + "." + pad(now.getMonth() + 1) + "." + now.getFullYear(), tarihUzun: now.toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" }), sirket: s.company.name, belgeNo: "BLG-" + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + "-" + String(ref.id || "0").toUpperCase().slice(0, 4) });
     if (project) put("proje", {
       adi: project.name, ada: project.ada, parsel: project.parsel, pafta: project.pafta || "", mahalle: project.mahalle || "", cadde: project.street || "",
-      adres: [project.mahalle, project.street].filter(Boolean).join(", "), yibf: project.yibf || "", durum: STATUS_LABEL(project.status || (project.done ? "iskan" : "uygulama")),
+      il: project.province || "", ilce: project.district || "", belediye: project.municipality || "",
+      adres: [project.mahalle, project.street, [project.district, project.province].filter(Boolean).join(" / ")].filter(Boolean).join(", "), yibf: project.yibf || "", durum: STATUS_LABEL(project.status || (project.done ? "iskan" : "uygulama")),
       belgeDurumu: s.docTypes.map(dt => dt.name + ": " + ((project.docs || {})[dt.id] ? tx("var") : dt.required ? tx("EKSİK") : "—")).join(", "), not: project.note || "",
     });
     const firm = project ? ((s.inspections || []).find(x => x.id === project.inspectionId) || null) : null;
     put("yapiDenetim", { firma: firm ? firm.name : ((project && project.inspection) || ""), telefon: (firm && firm.phone) || "", yibf: (project && project.yibf) || "" });
-    if (contractor) put("muteahhit", { unvan: contractor.title || "", yetkili: contractor.owner || "", yetkiliTc: contractor.ownerTc || "", yetkiNo: contractor.licence || "", sinif: contractor.rank || "", adres: contractor.address || "" });
+    if (contractor) put("muteahhit", { unvan: contractor.title || "", yetkili: contractor.owner || "", yetkiliTc: contractor.ownerTc || "", yetkiNo: contractor.licence || "", sinif: contractor.rank || "", telefon: contractor.phone || "", adres: contractor.address || "" });
     put("mimar", au(mimar)); put("muellif", au(authors[0]));
     // Meslek müellifleri: belge penceresinde seçilen kişi (d.prof), yoksa projede o mesleğe atanan
     // ilk müellif; proje yoksa seçili müelliflerden o mesleği olan.
@@ -109,7 +168,7 @@ export class DocumentController extends EditorController {
     return { brand: s.palette && s.palette.pri, vals: v, lists: {
       muellifler: authors.map((a, i) => ({ sira: i + 1, ...au(a) })),
       denetciler: (firm ? (firm.inspectors || []) : []).map((x, i) => ({ sira: i + 1, ad: x.name || "", tc: x.tc || "" })),
-      muteahhitler: contractors.map((x, i) => ({ sira: i + 1, unvan: x.title || "", yetkili: x.owner || "", yetkiliTc: x.ownerTc || "", yetkiNo: x.licence || "", sinif: x.rank || "", adres: x.address || "" })),
+      muteahhitler: contractors.map((x, i) => ({ sira: i + 1, unvan: x.title || "", yetkili: x.owner || "", yetkiliTc: x.ownerTc || "", yetkiNo: x.licence || "", sinif: x.rank || "", telefon: x.phone || "", adres: x.address || "" })),
       arsaSahipleri: owners.map((o, i) => ({ sira: i + 1, ad: o.name || "", tc: o.tc || "", telefon: o.phone || "", adres: o.address || "", hisse: o.share || "", imza: "" })),
     } };
   }
@@ -120,7 +179,7 @@ export class DocumentController extends EditorController {
     const hH = hasContent(H), hF = hasContent(F);
     const pn = t.pageNo ? '<div data-pn="1" style="margin-top:6px;font-family:Arial,sans-serif;font-size:9pt;color:#555;text-align:' + (t.pageNoPos || "right") + '"></div>' : "";
     const sheet = (b) => '<div data-sheet="1" data-h="' + px(g.h) + '" style="width:' + px(g.w) + "px;height:" + px(g.h) + "px;box-sizing:border-box;background:#fff;color:#111;text-align:left;box-shadow:0 2px 14px rgba(0,0,0,.14);padding:" + px(g.m.t) + "px " + px(g.m.r) + "px " + px(g.m.b) + "px " + px(g.m.l) + "px;font-family:" + t.font + ";font-size:" + t.fontSize + 'pt;line-height:1.4;display:flex;flex-direction:column;overflow:hidden;margin:0 0 18px">' + (hH ? '<div style="flex:none;margin-bottom:10px">' + H + "</div>" : "") + '<div data-b="1" style="flex:1 1 auto;min-height:0;overflow:hidden">' + b + "</div>" + (hF || pn ? '<div style="flex:none;margin-top:10px">' + (hF ? F : "") + pn + "</div>" : "") + "</div>";
-    return '<div data-zin="1" style="width:' + px(g.w) + 'px">' + segs.map(sheet).join("") + "</div>";
+    return '<div data-zin="1" style="width:' + px(g.w) + 'px;--pa:' + paraPt(t) + 'pt">' + segs.map(sheet).join("") + "</div>";
   }
   paginate(root) {
     if (!root) return;
@@ -208,7 +267,7 @@ export class DocumentController extends EditorController {
     const boxName = { left: "bottom-left", center: "bottom-center", right: "bottom-right" }[t.pageNoPos || "right"];
     const pn = t.pageNo ? "@" + boxName + '{content:"' + tx("Sayfa") + ' " counter(page) " / " counter(pages);font-family:Arial,sans-serif;font-size:9pt;color:#555}' : "";
     const seg = (h) => '<table class="pg"><thead><tr><td><div class="sh"></div></td></tr></thead><tfoot><tr><td><div class="sf"></div></td></tr></tfoot><tbody><tr><td>' + h + "</td></tr></tbody></table>";
-    const css = "@page{size:" + (t.size === "Letter" ? "letter" : t.size) + " " + g.or + ";margin:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;" + pn + "}html,body{margin:0;padding:0;background:#fff}body{font-family:" + t.font + ";font-size:" + t.fontSize + "pt;color:#111;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pg{width:100%;border-collapse:collapse}.pg>thead>tr>td,.pg>tfoot>tr>td,.pg>tbody>tr>td{padding:0;border:0}[data-float]{position:absolute;z-index:2}.brk{break-after:page;page-break-after:always;height:0}#H{position:fixed;top:0;left:0;right:0}#F{position:fixed;bottom:0;left:0;right:0}img{max-width:100%}@media screen{body{padding:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;max-width:" + g.w + "mm;box-sizing:border-box;margin:0 auto}#H,#F{position:static}.sh,.sf{display:none}}";
+    const css = "@page{size:" + (t.size === "Letter" ? "letter" : t.size) + " " + g.or + ";margin:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;" + pn + "}html,body{margin:0;padding:0;background:#fff}body{font-family:" + t.font + ";font-size:" + t.fontSize + "pt;color:#111;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}p{margin:0 0 " + paraPt(t) + "pt}td p,th p{margin:0}.pg{width:100%;border-collapse:collapse}.pg>thead>tr>td,.pg>tfoot>tr>td,.pg>tbody>tr>td{padding:0;border:0}[data-float]{position:absolute;z-index:2}.brk{break-after:page;page-break-after:always;height:0}#H{position:fixed;top:0;left:0;right:0}#F{position:fixed;bottom:0;left:0;right:0}img{max-width:100%}@media screen{body{padding:" + m.t + "mm " + m.r + "mm " + m.b + "mm " + m.l + "mm;max-width:" + g.w + "mm;box-sizing:border-box;margin:0 auto}#H,#F{position:static}.sh,.sf{display:none}}";
     return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + esc(title) + "</title><style>" + css + "</style></head><body>" + (hH ? '<div id="H">' + H + "</div>" : "") + segs.map(seg).join('<div class="brk"></div>') + (hF ? '<div id="F">' + F + "</div>" : "") + "</body></html>";
   }
   /** Belgeyi görünmez alanda sayfalar ve her sayfayı metin olarak PDF'e yazar. */
@@ -233,7 +292,7 @@ export class DocumentController extends EditorController {
   async wordTpl(t, ctx, fname) {
     const blob = await htmlToDocx({
       header: renderTpl(t.header, ctx, "word"), body: renderTpl(t.body, ctx, "word"), footer: renderTpl(t.footer, ctx, "word"),
-      font: t.font, fontSize: t.fontSize, pageNo: !!t.pageNo, pageNoPos: t.pageNoPos || "right", pageLabel: tx("Sayfa"), geometry: geom(t),
+      font: t.font, fontSize: t.fontSize, paraAfter: paraPt(t), pageNo: !!t.pageNo, pageNoPos: t.pageNoPos || "right", pageLabel: tx("Sayfa"), geometry: geom(t),
     });
     this.saveBlob(blob, fname + ".docx");
   }
