@@ -1,0 +1,24 @@
+{
+  "product": "dosyapi",
+  "channel": "stable",
+  "version": "0.1.4",
+  "releasedAt": "2026-12-04",
+  "notes": "",
+  "minVersion": "0.0.0",
+  "artifacts": [
+    {
+      "os": "linux",
+      "arch": "aarch64",
+      "url": "https://github.com/ozdemiromer26/dosyapi/releases/download/v0.1.4/dosyapi-0.1.4-linux-aarch64",
+      "sha256": "ef1aae1d3dbc5a319dfc153a262ce2e97840e8e7caf0fbfdc40ce2ba3ae114cf",
+      "size": 19170688
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "url": "https://github.com/ozdemiromer26/dosyapi/releases/download/v0.1.4/dosyapi-0.1.4-linux-x86_64",
+      "sha256": "3c1dff559a748a8d0102656271a4102ec8f50fbd240324fb29008253b89e1a35",
+      "size": 21993624
+    }
+  ]
+}
