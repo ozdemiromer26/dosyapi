@@ -123,6 +123,7 @@ export class AppCore extends React.Component<any, any> {
     const s = this.state;
     if (s.preview) return this.closePreview();
     if (s.rbMenu) return this.setState({ rbMenu: null });
+    if (s.ownerDialog) return this.setState({ ownerDialog: null });
     if (s.sheet) { this.fd = {}; return this.setState({ sheet: null, draft: {} }); }
     if (s.gen) return this.setState({ gen: null });
     if (s.notifOpen || s.profileMenuOpen || s.filterMenuOpen || s.dd) this.setState({ notifOpen: false, profileMenuOpen: false, filterMenuOpen: false, dd: null });

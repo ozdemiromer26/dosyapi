@@ -122,7 +122,7 @@ impl SetupService {
         let company_name = validate::required(&input.company_name, "Şirket adı", 160)?;
         let admin_name = validate::required(&input.admin_name, "Ad soyad", 120)?;
         let admin_email = validate::email(&input.admin_email)?;
-        password::check(&input.master_password, &[&company_name])?;
+        password::check_master(&input.master_password, &[&company_name])?;
         password::check(&input.admin_password, &[&admin_email, &admin_name])?;
         if input.master_password == input.admin_password {
             return Err(AppError::validation(

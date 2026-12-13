@@ -1,21 +1,22 @@
 # Sızma testi raporu
 
-Tarih: 2026-12-03. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.4. Testleri yazılımı geliştiren taraf yaptı; bu rapor
+Tarih: 2026-12-14. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.5. Testleri yazılımı geliştiren taraf yaptı; bu rapor
 bağımsız denetimin yerini tutmaz.
 
 ## Sonuçlar
 
 | Sınama | Araç | Sonuç |
 | --- | --- | --- |
-| Saldırı senaryoları | `security/pentest.py` | 495/495 geçti (hata ayıklama derlemesi) |
-| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 505/505 geçti |
-| Sürüm yükseltme (v0.1.3 → 0.1.4) | `security/goc_testi.py` | 20/20 geçti: göç, şifreli veri, eski onay talebi, eski yedeğin geri yüklenmesi, yeni alanların (müteahhit telefonu, proje il/ilçe/belediye, paragraf aralığı) eski kayıtlarda boş gelmesi ve yazılabilmesi |
-| Kullanıcı numaralandırma süresi | `pentest.py --timing` | Olmayan hesap 72 ms, var olan hesap 72 ms |
+| Saldırı senaryoları | `security/pentest.py` | 531/531 geçti (hata ayıklama derlemesi) |
+| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 541/541 geçti |
+| Sürüm yükseltme (v0.1.4 → 0.1.5) | `security/goc_testi.py` | 24/24 geçti: göç, şifreli veri, eski projedeki YİBF ve firmanın tek bloğa taşınması, bloktaki firmanın silinememesi, eski sürümde açılmış YİBF talebinin onaylanınca bloğa yansıması, eski yedeğin geri yüklenmesi, proje özelliklerinin boş ve "diğer hissedarlar"ın kapalı gelmesi |
+| Sürüm yükseltme (v0.1.0 → 0.1.5) | `security/goc_testi.py` | 21/21 geçti |
+| Kullanıcı numaralandırma süresi | `pentest.py --timing` | Olmayan hesap 68 ms, var olan hesap 69 ms |
 | Güncelleme saldırıları | `security/update_test.py` | 18/18 geçti |
 | SQL enjeksiyonu taraması | sqlmap 1.10 (seviye 3, risk 2) | İki turda toplam 8 farklı uç noktada enjeksiyon bulunmadı |
-| Bilinen açıklar | `cargo audit`, `npm audit` | npm: 0 açık. cargo: 0 açık, 2 istisna (biri geçici, aşağıda) |
+| Bilinen açıklar | `cargo audit`, `npm audit` | npm: 0 açık. cargo: 0 açık (lettre 0.11.26, serde_json 1.0.157 ile kapatıldı), 2 istisna (biri geçici, aşağıda) |
 | Statik denetim | clippy `-D warnings`, TypeScript, shellcheck | Temiz |
-| Birim testleri | `cargo test` | 60/60 geçti |
+| Birim testleri | `cargo test` | 65/65 geçti |
 | Temiz kopyadan derleme | `make build` | Geçti |
 
 sqlmap kimliği doğrulanmış oturumla proje, müellif, not, profil uç noktalarını ve URL yolunu taradı. Uygulamaya binlerce yük
@@ -40,7 +41,7 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 
 | Alan | Senaryolar |
 | --- | --- |
-| Kurulum | Belirteçsiz kurulum, zayıf şifre, ikinci kez kurulum ile ele geçirme |
+| Kurulum | Belirteçsiz kurulum, zayıf şifre, ikinci kez kurulum ile ele geçirme; 7 karakterlik ve tahmin edilebilir 8 karakterlik hesap şifresinin reddi, güçlü 8 karakterlik şifrenin kabulü, 12 karakterden kısa master şifrenin reddi |
 | Erişim | Host başlığı zehirlenmesi (sayfa ve API), Docker iç ağından sağlık denetimi ve muafiyetin /healthz dışına taşmaması, 18 uç noktada oturumsuz erişim, uydurma çerez, kullanıcı ve master oturumunun birbirine geçmesi |
 | Yetki | Dikey ve yatay yetki aşımı, IDOR, kendi talebini onaylama, kademe atlama, kişisel veri maskeleme |
 | Onay akışı | Bekleyen kayıtta ikinci değişiklik, onay sırasında ezme, alan dışı değişiklik, kullanılan müteahhidi silme, projeyle görev silinmesi |
@@ -60,6 +61,7 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 | Yapı denetim | Yetkisiz firma ekleme, bilinmeyen alan, bozuk ve adsız denetçi, 51 denetçi, onaylı rolün firma talebi ve üst kademe onayı; projeye uydurma ve bozuk firma kimliği, aşırı uzun YİBF no, kullanılan firmayı silme; müteahhit yetkilisinin bozuk TC'si; salt okuma rolünde yetkili ve denetçi TC'lerinin maskelenmesi, diskte düz TC araması |
 | Çok meslekli müellif | Boş ve tanımsız meslek, tekrarların atılması, aynı müellifin iki meslek satırına atanması, taşımadığı mesleğe atanamama, meslek çıkarılınca atamanın kalkması |
 | İletişim ve konum | Müteahhit telefonunun kaydı, bozuk telefonun reddi, salt okuma rolünde maskelenmesi, diskte düz telefon araması; proje il/ilçe/belediye alanlarında aşırı uzun değer ve denetim karakterinin reddi |
+| Bloklar ve özellikler | Blokta uydurma ve bozuk firma kimliği, bilinmeyen alan, aşırı uzun blok adı, 51 blok, aynı YİBF'nin iki blokta yazılması, yalnız ikinci blokta kullanılan firmayı silme, salt okuma rolüyle blok yazma; listede olmayan arsa durumu, kentsel dönüşüm, yapı sınıfı ve ısınma değeri (`<script>` dahil), 0 ve 201 kat, negatif, üslü ve üç ondalıklı alan, aşırı uzun imar durumu, bilinmeyen özellik alanı; "diğer hissedarlar" seçiliyken toplamın 1/1 olması ya da hiç sahip girilmemesi, seçilmeden eksik toplam, mantıksal olmayan değer; bloksuz eski istemcinin YİBF'sinin tek bloğa dönüşmesi |
 | Şablon | Paragraf aralığının 0–72 pt dışında reddi, geçerli değerin saklanması |
 | Yedek | Panelden tam yedek ve doğrulama, yedekte düz metin (ad, TC, şirket, SQL şeması) araması, kullanıcı oturumuyla ve oturumsuz indirme, yol geçişi ve olmayan adlar, CSRF'siz anahtar indirme ve silme, yanlış master şifreyle anahtar, geçersiz ve bilinmeyen alanlı zamanlama; tek bayt değişikliği, kesilme, sona veri ekleme, başlık (zaman damgası) değişikliği, başka anahtar kimliği, sahte yedek dosyası, geçici dosya artığı |
 | Konsol | Konsoldan yedek ve doğrulama, bozuk yedek ve yanlış anahtarla doğrulama, sunucu çalışırken geri yükleme, başka anahtarla ve bozuk yedekle geri yükleme (veri yerinde kalır), doğrulanmış geri yükleme ve önceki verinin kenara alınması; `master-disable` ile panelin kapanması, açık oturumun düşmesi, kapalıyken doğru şifre; 5 hatada geçici kilit ve kilit ekranı bilgileri, `master-enable` ile kilit ve sayacın sıfırlanması, denetim günlüğü kayıtları; etkileşimsiz fabrika ayarı denemesinin reddi |
@@ -91,6 +93,8 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 | 19 | Düşük | Tarih doğrulayıcı yalnızca biçime bakıyordu; 2030-13-45 gibi takvimde olmayan günler görev tarihi olarak kaydedilebiliyordu | pentest.py | Ay ve gün (artık yıl dahil) denetleniyor; birim testi eklendi |
 | 20 | Orta | Geçerli TOTP kodu ~90 sn içinde tekrar kullanılabiliyordu; oturumu ele geçiren biri iki adımlı doğrulamayı şifresiz yeniden kurarak kapatabiliyordu (kullanıcı ve master) | Kod incelemesi | Zaman adımı kaydediliyor ve yalnızca ileri gidiyor; açıkken yeniden kurulum reddediliyor |
 | 21 | Düşük | Büyük gövde testi bağlantı erken kapandığında testi çökertiyordu | pentest.py | Kopan bağlantı da ret sayılıyor |
+| 22 | Orta | Bilinen açıklı bağımlılıklar: `lettre` (SMTP komut ve başlık enjeksiyonu), `serde_json` (güvenilmeyen JSON'da yığın taşması), `dompurify` | cargo audit, npm audit | Güncellendi |
+| 23 | İşlev | v0.1.4'te açılmış YİBF/firma talebi yükseltmeden sonra onaylanınca blok listesine yansımıyordu; ilk blok ile proje alanları ayrışıyordu | Kod incelemesi | Eski biçimdeki talep ilk bloğa yazılır; birim testi ve göç testi eklendi |
 
 ## Sınanamayanlar
 

@@ -1,5 +1,6 @@
 // Görünüm modeli: projects
 import type { Ctx, Vals } from "./types";
+import { draftBlocks, newBlock, EMPTY_DETAILS } from "../domain/project";
 import { STATUSES, STATUS_LABEL } from "../domain/constants";
 import { tx } from "../i18n";
 /*IMPORTS*/
@@ -31,7 +32,7 @@ export function buildProjects(c: Ctx): () => Vals {
       authorMiss: app.authorMiss(p).length ? tx("Eksik müellif: ") + app.authorMiss(p).join(", ") : "", hasAuthorMiss: app.authorMiss(p).length > 0,
       missingList: missingDocs(p).map(d => ({ id: d.id, name: d.name })),
       onOpen: () => app.setState({ tab: "detail", projectId: p.id }),
-      onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { ...p } }); },
+      onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { ...p, blocks: draftBlocks(p), details: { ...EMPTY_DETAILS, ...(p.details || {}) } } }); },
       onDoc: () => app.openGen("project", { projectId: p.id }),
       onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "project", obj: p } }),
     });
@@ -80,7 +81,7 @@ export function buildProjects(c: Ctx): () => Vals {
       setCardView: () => app.setState({ projView: "card" }), setListView: () => app.setState({ projView: "list" }),
       docPendingList: docPending.slice(0, 4), hasDocPending: docPending.length > 0, noDocPending: docPending.length === 0,
       permNotice: pm === "approve" ? tx("Rolünüz onaylı düzenleme: eklediğiniz, değiştirdiğiniz ve sildiğiniz kayıtlar üst kademe onayına düşer.") : pm === "read" ? tx("Rolünüz salt okuma yetkisine sahip.") : "",
-      newProject: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { done: false } }); },
+      newProject: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { done: false, blocks: [newBlock()], details: { ...EMPTY_DETAILS } } }); },
 
     };
   };

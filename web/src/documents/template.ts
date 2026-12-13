@@ -5,19 +5,22 @@ import { cleanHtml } from "./sanitize";
 const anyList = (x: any): any[] => Array.from(x);
 export const VAR_GROUPS = [
   { id: "genel", label: "Genel", short: "", ctx: ["project", "authors", "contractor"], items: [["genel.tarih", "Bugünün tarihi"], ["genel.tarihUzun", "Tarih (uzun)"], ["genel.sirket", "Şirket adı"], ["genel.belgeNo", "Belge no"]] },
-  { id: "proje", label: "Proje", short: "", ctx: ["project", "authors"], items: [["proje.adi", "Proje adı"], ["proje.ada", "Ada no"], ["proje.parsel", "Parsel no"], ["proje.pafta", "Pafta no"], ["proje.il", "İl"], ["proje.ilce", "İlçe"], ["proje.belediye", "Belediye"], ["proje.mahalle", "Mahalle"], ["proje.cadde", "Cadde / sokak"], ["proje.adres", "Proje adresi"], ["proje.yibf", "YİBF no"], ["proje.durum", "Proje durumu"], ["proje.belgeDurumu", "Belge durumu"], ["proje.not", "Proje notu"]] },
+  { id: "proje", label: "Proje", short: "", ctx: ["project", "authors"], items: [["proje.adi", "Proje adı"], ["proje.ada", "Ada no"], ["proje.parsel", "Parsel no"], ["proje.pafta", "Pafta no"], ["proje.il", "İl"], ["proje.ilce", "İlçe"], ["proje.belediye", "Belediye"], ["proje.mahalle", "Mahalle"], ["proje.cadde", "Cadde / sokak"], ["proje.adres", "Proje adresi"], ["proje.yibf", "YİBF no"], ["proje.blokSayisi", "Blok sayısı"], ["proje.durum", "Proje durumu"], ["proje.belgeDurumu", "Belge durumu"], ["proje.not", "Proje notu"]] },
+  { id: "ozellik", label: "Proje özellikleri", short: "", ctx: ["project", "authors"], items: [["ozellik.arsaDurumu", "Arsa durumu"], ["ozellik.arsaAlani", "Arsa alanı"], ["ozellik.imarDurumu", "İmar durumu"], ["ozellik.kentselDonusum", "Kentsel dönüşüm"], ["ozellik.yikimDurumu", "Yıkım durumu"], ["ozellik.yapiSinifi", "Yapı sınıfı"], ["ozellik.katAdedi", "Kat adedi"], ["ozellik.insaatAlani", "Toplam inşaat alanı"], ["ozellik.daireIsinma", "Daire ısınma"], ["ozellik.binaIsinma", "Bina ısınma"]] },
   { id: "muteahhit", label: "Müteahhit", short: "Müteahhit", ctx: ["project", "authors", "contractor"], items: [["muteahhit.unvan", "Firma unvanı"], ["muteahhit.yetkili", "Yetkili"], ["muteahhit.yetkiliTc", "Yetkili TC No"], ["muteahhit.yetkiNo", "Yetki belge no"], ["muteahhit.sinif", "Sınıfı"], ["muteahhit.telefon", "Telefon"], ["muteahhit.adres", "Adres"]] },
   { id: "yapiDenetim", label: "Yapı denetim", short: "Yapı denetim", ctx: ["project", "authors"], items: [["yapiDenetim.firma", "Firma adı"], ["yapiDenetim.telefon", "Telefon"], ["yapiDenetim.yibf", "YİBF no"]] },
   { id: "mimar", label: "Projenin mimarı", short: "Mimar", ctx: ["project", "authors"], items: [["mimar.adSoyad", "Ad Soyad"], ["mimar.tc", "TC No"], ["mimar.sicil", "Oda sicil no"], ["mimar.telefon", "Telefon"], ["mimar.sirket", "Büro / şirket"], ["mimar.adres", "Adres"]] },
   { id: "muellif", label: "Müellif (ilk seçili)", short: "Müellif", ctx: ["authors"], items: [["muellif.adSoyad", "Ad Soyad"], ["muellif.tc", "TC No"], ["muellif.meslek", "Meslek"], ["muellif.sicil", "Oda sicil no"], ["muellif.telefon", "Telefon"], ["muellif.sirket", "Büro / şirket"], ["muellif.adres", "Adres"]] },
-  { id: "arsaSahibi", label: "Arsa sahibi (ilk)", short: "Arsa sahibi", ctx: ["project"], items: [["arsaSahibi.ad", "Ad Soyad"], ["arsaSahibi.tc", "TC No"], ["arsaSahibi.telefon", "Telefon"], ["arsaSahibi.adres", "Adres"], ["arsaSahibi.hisse", "Hisse"]] },
+  { id: "arsaSahibi", label: "Arsa sahibi (ilk)", short: "Arsa sahibi", ctx: ["project"], items: [["arsaSahibi.ad", "Ad Soyad"], ["arsaSahibi.tc", "TC No"], ["arsaSahibi.telefon", "Telefon"], ["arsaSahibi.adres", "Adres"], ["arsaSahibi.hisse", "Hisse"], ["arsaSahibi.digerHisse", "Diğer hissedarların payı"]] },
   { id: "vekil", label: "Vekil", short: "Vekil", ctx: ["project"], items: [["vekil.ad", "Ad Soyad"], ["vekil.tc", "TC No"], ["vekil.telefon", "Telefon"], ["vekil.adres", "Adres"]] },
 ];
 export const LISTS = {
   muellifler: { label: "Müellifler", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["adSoyad", "Ad Soyad"], ["meslek", "Meslek"], ["tc", "TC No"], ["telefon", "Telefon"], ["sirket", "Büro / şirket"], ["sicil", "Oda sicil no"], ["adres", "Adres"]] },
   // Kayıtlar ekranında seçilen müteahhitler (tek müteahhitte de bir satır).
   muteahhitler: { label: "Müteahhitler", ctx: ["contractor"], fields: [["sira", "Sıra"], ["unvan", "Firma unvanı"], ["yetkili", "Yetkili"], ["yetkiliTc", "Yetkili TC No"], ["yetkiNo", "Yetki belge no"], ["sinif", "Sınıfı"], ["telefon", "Telefon"], ["adres", "Adres"]] },
-  // Projenin yapı denetim firmasındaki denetçiler.
+  // Küme yapılı projede bloklar: blok adı, YİBF no ve bloğun yapı denetim firması.
+  bloklar: { label: "Bloklar", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["blok", "Blok"], ["yibf", "YİBF no"], ["yapiDenetim", "Yapı denetim firması"], ["telefon", "Firma telefonu"]] },
+  // Projenin yapı denetim firmasındaki denetçiler (ilk bloğun firması).
   denetciler: { label: "Denetçiler", ctx: ["project", "authors"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"]] },
   arsaSahipleri: { label: "Arsa sahipleri", ctx: ["project"], fields: [["sira", "Sıra"], ["ad", "Ad Soyad"], ["tc", "TC No"], ["telefon", "Telefon"], ["adres", "Adres"], ["hisse", "Hisse"], ["imza", "İmza alanı"]] },
 };
@@ -40,7 +43,7 @@ export const varGroupsFor = (profs) => {
   });
   return out;
 };
-const PROJECT_PRE = ["proje", "yapiDenetim", "arsaSahibi", "vekil", "mimar"], PROJECT_LISTS = ["denetciler", "arsaSahipleri"];
+const PROJECT_PRE = ["proje", "ozellik", "yapiDenetim", "arsaSahibi", "vekil", "mimar"], PROJECT_LISTS = ["bloklar", "denetciler", "arsaSahipleri"];
 const unesc = (x) => x.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 /** Şablonun hangi kayıtlara ihtiyaç duyduğunu içindeki değişkenlerden çıkarır. Kullanım yerleri
  *  (proje detayı, müellifler, müteahhitler) elle seçilmez, buradan türetilir. */

@@ -7,6 +7,8 @@ import { htmlToDocx } from "../documents/docx";
 import { cleanHtml } from "../documents/sanitize";
 import { alignPrintBands, printFrame } from "../documents/print";
 import { tplPayload } from "../api/mappers";
+import { projectBlocks, detailText } from "../domain/project";
+import { shareTotal } from "../domain/shares";
 import { EditorController } from "./EditorController";
 
 /** .sablon dosyalarının biçim adı; dosyanın bir dosyapı şablonu olduğunu belirtir. */
@@ -132,6 +134,8 @@ export class DocumentController extends EditorController {
     const pAuthors = project ? assigned(project) : authors;
     const mimar = pAuthors.find(a => /mimar/i.test(a._job || (a.jobs || []).join(" "))) || null;
     const owners = project ? (project.owners || []) : [];
+    const blocks = project ? projectBlocks(project) : [];
+    const firmOf = (id) => (s.inspections || []).find(x => x.id === id) || null;
     const proxy = (project && project.proxy) || {};
     const au = (a) => a ? { adSoyad: ((a.first || "") + " " + (a.last || "")).trim(), tc: a.tc || "", telefon: a.phone || "", meslek: a._job || (a.jobs || []).join(", "), sirket: a.company || "", sicil: a.sicil || "", adres: a.address || "" } : {};
     const v = {};
@@ -142,11 +146,17 @@ export class DocumentController extends EditorController {
     if (project) put("proje", {
       adi: project.name, ada: project.ada, parsel: project.parsel, pafta: project.pafta || "", mahalle: project.mahalle || "", cadde: project.street || "",
       il: project.province || "", ilce: project.district || "", belediye: project.municipality || "",
-      adres: [project.mahalle, project.street, [project.district, project.province].filter(Boolean).join(" / ")].filter(Boolean).join(", "), yibf: project.yibf || "", durum: STATUS_LABEL(project.status || (project.done ? "iskan" : "uygulama")),
+      adres: [project.mahalle, project.street, [project.district, project.province].filter(Boolean).join(" / ")].filter(Boolean).join(", "), yibf: blocks.map(b => b.yibf).filter(Boolean).join(", "), blokSayisi: blocks.length > 1 ? String(blocks.length) : "", durum: STATUS_LABEL(project.status || (project.done ? "iskan" : "uygulama")),
       belgeDurumu: s.docTypes.map(dt => dt.name + ": " + ((project.docs || {})[dt.id] ? tx("var") : dt.required ? tx("EKSİK") : "—")).join(", "), not: project.note || "",
     });
-    const firm = project ? ((s.inspections || []).find(x => x.id === project.inspectionId) || null) : null;
-    put("yapiDenetim", { firma: firm ? firm.name : ((project && project.inspection) || ""), telefon: (firm && firm.phone) || "", yibf: (project && project.yibf) || "" });
+    if (project) {
+      const dt = detailText(project.details);
+      put("ozellik", { arsaDurumu: dt.landStatus, arsaAlani: dt.landArea, imarDurumu: dt.zoning, kentselDonusum: dt.urbanRenewal, yikimDurumu: dt.demolition, yapiSinifi: dt.buildingClass, katAdedi: dt.floors, insaatAlani: dt.buildingArea, daireIsinma: dt.flatHeating, binaIsinma: dt.buildingHeating });
+    }
+    // Yapı denetim tekil değişkenleri ilk bloğun firmasıdır; bloklar listesi her bloğu ayrı verir.
+    const b0 = blocks[0] || {};
+    const firm = project ? firmOf(b0.inspectionId) : null;
+    put("yapiDenetim", { firma: firm ? firm.name : ((project && project.inspection) || ""), telefon: (firm && firm.phone) || "", yibf: b0.yibf || "" });
     if (contractor) put("muteahhit", { unvan: contractor.title || "", yetkili: contractor.owner || "", yetkiliTc: contractor.ownerTc || "", yetkiNo: contractor.licence || "", sinif: contractor.rank || "", telefon: contractor.phone || "", adres: contractor.address || "" });
     put("mimar", au(mimar)); put("muellif", au(authors[0]));
     // Meslek müellifleri: belge penceresinde seçilen kişi (d.prof), yoksa projede o mesleğe atanan
@@ -163,10 +173,11 @@ export class DocumentController extends EditorController {
       put("meslek[" + pf + "]", au(a));
     });
     const o0 = owners[0] || {};
-    put("arsaSahibi", { ad: o0.name || "", tc: o0.tc || "", telefon: o0.phone || "", adres: o0.address || "", hisse: o0.share || "" });
+    put("arsaSahibi", { ad: o0.name || "", tc: o0.tc || "", telefon: o0.phone || "", adres: o0.address || "", hisse: o0.share || "", digerHisse: project && project.ownersRest ? shareTotal(owners, true).rest : "" });
     put("vekil", { ad: proxy.name || "", tc: proxy.tc || "", telefon: proxy.phone || "", adres: proxy.address || "" });
     return { brand: s.palette && s.palette.pri, vals: v, lists: {
       muellifler: authors.map((a, i) => ({ sira: i + 1, ...au(a) })),
+      bloklar: blocks.map((b, i) => { const f = firmOf(b.inspectionId); return { sira: i + 1, blok: b.name || "", yibf: b.yibf || "", yapiDenetim: f ? f.name : "", telefon: (f && f.phone) || "" }; }),
       denetciler: (firm ? (firm.inspectors || []) : []).map((x, i) => ({ sira: i + 1, ad: x.name || "", tc: x.tc || "" })),
       muteahhitler: contractors.map((x, i) => ({ sira: i + 1, unvan: x.title || "", yetkili: x.owner || "", yetkiliTc: x.ownerTc || "", yetkiNo: x.licence || "", sinif: x.rank || "", telefon: x.phone || "", adres: x.address || "" })),
       arsaSahipleri: owners.map((o, i) => ({ sira: i + 1, ad: o.name || "", tc: o.tc || "", telefon: o.phone || "", adres: o.address || "", hisse: o.share || "", imza: "" })),

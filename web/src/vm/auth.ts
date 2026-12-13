@@ -1,6 +1,7 @@
 // Görünüm modeli: auth
 import type { Ctx, Vals } from "./types";
 import { tx } from "../i18n";
+import { phoneInput } from "../domain/project";
 /*IMPORTS*/
 
 export function buildAuth(c: Ctx): () => Vals {
@@ -27,7 +28,8 @@ export function buildAuth(c: Ctx): () => Vals {
       resetForLabel: tx("Yeni şifrenizi belirleyin."),
       doResetPass: () => app.resetPassword(),
       showRegister: () => { app.fd = {}; app.setState({ authMode: "register", authError: "", authInfo: "" }); },
-      onField: (e) => { app.fd[e.target.name] = e.target.value; },
+      // Telefon kutuları (type=tel) yazılırken biçimlenir: 0532 123 45 67.
+      onField: (e) => { app.fd[e.target.name] = e.target.type === "tel" ? phoneInput(e) : e.target.value; },
       onSearch: (e) => app.setState({ q: e.target.value }),
       onProjFilter: (e) => app.setState({ projFilter: e.target.value, selAuthors: [], selContractors: [] }),
 

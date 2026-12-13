@@ -9,16 +9,17 @@ import { AuthBackdrop, AUTH_BG, NoteBox, PassInput } from "../parts";
 
 const LABEL = "display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--muted)";
 const INPUT = "height:44px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 12px;font-size:14px;font-weight:600;color:var(--ink)";
-const MIN = 12;
+// Master şifre en az 12, hesap şifreleri en az 8 karakter (sunucu: password.rs).
+const MASTER_MIN = 12, MIN = 8;
 
 type F = { sToken: string; sCompany: string; sMaster: string; sMaster2: string; sAdminName: string; sAdminEmail: string; sAdminPass: string; sAdminPass2: string };
 const EMPTY: F = { sToken: "", sCompany: "", sMaster: "", sMaster2: "", sAdminName: "", sAdminEmail: "", sAdminPass: "", sAdminPass2: "" };
 
 /** Kaba güç tahmini (yalnızca gösterge; asıl denetimi sunucu yapar). 0–4 parça. */
-function strength(p: string) {
+function strength(p: string, min = MIN) {
   if (!p) return 0;
   const classes = [/[a-zçğıöşü]/, /[A-ZÇĞİÖŞÜ]/, /\d/, /[^\wçğıöşüÇĞİÖŞÜ]/].filter((r) => r.test(p)).length;
-  let n = p.length >= MIN ? 2 : p.length >= 8 ? 1 : 0;
+  let n = p.length >= min ? 2 : p.length >= 8 ? 1 : 0;
   if (classes >= 3) n++;
   if (p.length >= 16 && classes >= 2) n++;
   return Math.min(4, n);
@@ -49,12 +50,12 @@ export function SetupScreen({ v }: { v: Vals }) {
     if (step === 1 && !f.sToken.trim()) return T.setupTokenGerekli;
     if (step === 2 && !f.sCompany.trim()) return T.setupSirketGerekli;
     if (step === 3) {
-      if (f.sMaster.length < MIN) return T.setupSifreKisa;
+      if (f.sMaster.length < MASTER_MIN) return T.setupSifreKisa;
       if (f.sMaster !== f.sMaster2) return T.setupMasterUyusmuyor;
     }
     if (step === 4) {
       if (!f.sAdminName.trim() || !/^\S+@\S+\.\S+$/.test(f.sAdminEmail.trim())) return T.setupYoneticiGerekli;
-      if (f.sAdminPass.length < MIN) return T.setupSifreKisa;
+      if (f.sAdminPass.length < MIN) return T.setupSifreKisa8;
       if (f.sAdminPass !== f.sAdminPass2) return T.setupSifreUyusmuyor;
       if (f.sAdminPass === f.sMaster) return T.setupSifreAyniOlamaz;
     }
@@ -95,7 +96,7 @@ export function SetupScreen({ v }: { v: Vals }) {
       <div style={css("font-size:13px;color:var(--muted);font-weight:600;line-height:1.55;margin-top:4px")}>{d}</div>
     </div>
   );
-  const power = strength(f.sMaster);
+  const power = strength(f.sMaster, MASTER_MIN);
   const powerLabel = [T.setupGucZayif, T.setupGucZayif, T.setupGucOrta, T.setupGucIyi, T.setupGucGuclu][power];
 
   let body: React.ReactNode = null;
@@ -152,7 +153,7 @@ export function SetupScreen({ v }: { v: Vals }) {
       {field("sAdminName", T.adSoyadUp)}
       {field("sAdminEmail", T.ePostaUp, "email")}
       <div style={st.rowWrap10}>
-        {field("sAdminPass", T.sifreUp, "password", T.enAz12, ";flex:1;min-width:140px")}
+        {field("sAdminPass", T.sifreUp, "password", T.enAz8, ";flex:1;min-width:140px")}
         {field("sAdminPass2", T.sifreTekrarUp, "password", "", ";flex:1;min-width:140px")}
       </div>
     </>);

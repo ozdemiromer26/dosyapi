@@ -3,36 +3,11 @@ import React from "react";
 import { css } from "../css";
 import { PoweredBy, NoteBox, MultiSelect } from "../parts";
 import type { Vals } from "../../vm/types";
+import { BlocksEditor, DetailsEditor, LocationFields, OwnerDialog } from "./ProjectParts";
 
-const OW_FIELD = "min-width:0;height:38px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:0 10px;font-size:13px;font-weight:600;color:var(--ink)";
 
-/** Arsa sahibi satırı: hisse yerinde, diğer bilgiler kalemle açılan formda düzeltilir. */
+/** Arsa sahibi satırı: hisse yerinde düzeltilir; diğer bilgiler kalemle açılan pencerede. */
 function OwnerRow({ o, v }: { o: any; v: Vals }) {
-  const [edit, setEdit] = React.useState(false);
-  const [f, setF] = React.useState({ name: "", tc: "", phone: "", address: "", share: "" });
-  const open = () => { setF({ name: o.name || "", tc: o.tc || "", phone: o.phone || "", address: o.address || "", share: o.share || "" }); setEdit(true); };
-  const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
-  const done = () => { if (o.onUpdate(f)) setEdit(false); };
-  if (edit) {
-    return (
-      <div onKeyDown={(e) => {
-          // Pencerenin Enter ile kaydetme ve Esc ile kapanma davranışına ulaşmasın.
-          if (e.key === "Escape") { e.stopPropagation(); setEdit(false); }
-          if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); done(); }
-        }}
-        style={css("display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:var(--soft2);border:1px solid var(--tintline);border-radius:9px;padding:10px")}>
-        <input value={f.name} onChange={set("name")} autoFocus aria-label={v.T.adSoyadUnvan} placeholder={v.T.adSoyadUnvan} style={css(OW_FIELD + ";grid-column:1 / -1")} />
-        <input value={f.tc} onChange={set("tc")} aria-label={v.T.tcVergiNo} placeholder={v.T.tcVergiNo} style={css(OW_FIELD)} />
-        <input value={f.phone} onChange={set("phone")} aria-label={v.T.telefonPh} placeholder={v.T.telefonPh} style={css(OW_FIELD)} />
-        <input value={f.share} onChange={set("share")} aria-label={v.T.hissePh} placeholder={v.T.hissePh} style={css(OW_FIELD)} />
-        <input value={f.address} onChange={set("address")} aria-label={v.T.adresPh} placeholder={v.T.adresPh} style={css(OW_FIELD)} />
-        <div style={css("grid-column:1 / -1;display:flex;gap:8px;justify-content:flex-end")}>
-          <button onClick={() => setEdit(false)} style={css("height:34px;padding:0 13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;font-size:12px;font-weight:700;cursor:pointer")}>{v.T.vazgec}</button>
-          <button onClick={done} style={css("height:34px;padding:0 15px;border:none;background:var(--pri,#2a3180);color:#fff;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer")}>{v.T.tamam}</button>
-        </div>
-      </div>
-    );
-  }
   return (
     <div style={css("display:flex;align-items:center;gap:8px;background:var(--soft2);border-radius:9px;padding:8px 10px")}>
       <div style={css("flex:1;min-width:0")}>
@@ -40,13 +15,15 @@ function OwnerRow({ o, v }: { o: any; v: Vals }) {
         <div style={css("font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis")}>{o.meta}</div>
       </div>
       <input value={o.share} onChange={o.onShare} aria-label={o.shareLabel} placeholder="1/2" inputMode="numeric" style={css("width:84px;flex:none;height:32px;border:1px solid " + (o.shareOk ? "var(--line)" : "var(--errline)") + ";background:var(--card);border-radius:7px;padding:0 8px;font-size:13px;font-weight:700;text-align:center;color:var(--ink)")} />
-      <button onClick={open} aria-label={v.T.duzenle} title={v.T.duzenle} style={css("width:30px;height:30px;flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center")}>
+      <button onClick={o.onEdit} aria-label={v.T.duzenle} title={v.T.duzenle} style={css("width:30px;height:30px;flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>
       </button>
       <button onClick={o.onRemove} aria-label={v.T.sil} title={v.T.sil} style={css("width:30px;height:30px;flex:none;border:1px solid var(--errline);background:var(--err);color:var(--errtext);border-radius:7px;font-size:12px;font-weight:700;cursor:pointer")}>✕</button>
     </div>
   );
 }
+
+const SECTION = "font-size:11px;font-weight:800;letter-spacing:.5px;color:var(--muted)";
 
 export function Sheets({ v }: { v: Vals }) {
   return (
@@ -59,7 +36,7 @@ export function Sheets({ v }: { v: Vals }) {
         </div>
         <div style={css("flex:1;overflow-y:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:12px")}>
 
-          {v.sheetIsProject || v.sheetIsPeople ? (<>
+          {v.sheetIsProject || v.sheetIsPeople || v.sheetIsBlocks || v.sheetIsDetails ? (<>
             <div style={st.stack11}>
               {v.sheetIsProject ? (<>
               <input name="prName" onChange={v.onField} defaultValue={v.draft.name} placeholder={v.T.insaatAdi} style={st.field} />
@@ -70,19 +47,7 @@ export function Sheets({ v }: { v: Vals }) {
                 </React.Fragment>))}
                 {v.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.muteahhitEkleArti}</option></> : null}
               </select>
-              <div style={st.rowWrap10}>
-                <input name="prYibf" onChange={v.onField} defaultValue={v.draft.yibf} placeholder={v.T.yibfNo} inputMode="numeric" style={css("flex:1;min-width:120px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
-                <select name="prInspection" aria-label={v.T.yapiDenetimFirmasi} onChange={v.onPrInspection} defaultValue={v.draft.inspectionId || ""} style={css("flex:2;min-width:180px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer")}>
-                  <option value="">{v.T.yapiDenetimSec}</option>
-                  {(v.inspectionOptions || []).map((o: any) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                  {v.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.yapiDenetimEkleArti}</option></> : null}
-                </select>
-              </div>
-              <div style={st.rowWrap10}>
-                <input name="prIl" onChange={v.onField} defaultValue={v.draft.province} placeholder={v.T.il} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
-                <input name="prIlce" onChange={v.onField} defaultValue={v.draft.district} placeholder={v.T.ilce} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
-                <input name="prBelediye" onChange={v.onField} defaultValue={v.draft.municipality} placeholder={v.T.belediye} style={css("flex:2;min-width:150px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
-              </div>
+              <LocationFields names={{ il: "prIl", ilce: "prIlce", belediye: "prBelediye" }} values={{ province: v.draft.province, district: v.draft.district, municipality: v.draft.municipality }} onField={v.onField} />
               <input name="prMahalle" onChange={v.onField} defaultValue={v.draft.mahalle} placeholder={v.T.mahalle} style={st.field} />
               <input name="prStreet" onChange={v.onField} defaultValue={v.draft.street} placeholder={v.T.caddeSokakVeKapi} style={st.field} />
               <div style={st.rowWrap10}>
@@ -97,8 +62,20 @@ export function Sheets({ v }: { v: Vals }) {
                 </React.Fragment>))}
               </select>
               <textarea name="prNote" onChange={v.onField} defaultValue={v.draft.note} rows={3} placeholder={v.T.ekstraNotIstegeBagli} style={css("border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:10px 11px;font-size:14px;font-weight:500;resize:none;line-height:1.5")}></textarea>
-              <div style={st.hintLine}>{v.T.notAlaniDisindakiTum}</div>
+              <div style={css("border-top:1px solid var(--line2);padding-top:11px;display:flex;flex-direction:column;gap:8px")}>
+                <div style={css(SECTION)}>{v.T.bloklarYibfUp}</div>
+                <BlocksEditor blocks={v.blocksDraft} onChange={v.onBlocks} inspections={v.inspectionOptions || []} canAddInspection={v.canAddContractor} onAddInspection={v.addInspectionRecord} />
+              </div>
+              <details style={css("border-top:1px solid var(--line2);padding-top:11px")}>
+                <summary style={css(SECTION + ";cursor:pointer;padding:2px 0 8px")}>{v.T.projeOzellikleriIstege}</summary>
+                <DetailsEditor details={v.detailsDraft} onChange={v.onDetails} />
+              </details>
+              <div style={st.hintLine}>{v.T.zorunluAlanlarYildiz}</div>
               </>) : null}
+              {v.sheetIsBlocks ? (
+                <BlocksEditor blocks={v.blocksDraft} onChange={v.onBlocks} inspections={v.inspectionOptions || []} canAddInspection={v.canAddContractor} onAddInspection={v.addInspectionRecord} />
+              ) : null}
+              {v.sheetIsDetails ? <DetailsEditor details={v.detailsDraft} onChange={v.onDetails} /> : null}
               {/* Arsa sahipleri ve vekil yalnızca kendi penceresinde (proje detayındaki kart); yeni proje penceresinde yok. */}
               {v.sheetIsPeople ? (<>
               <div style={css("display:flex;flex-direction:column;gap:8px")}>
@@ -107,21 +84,22 @@ export function Sheets({ v }: { v: Vals }) {
                   {v.shareTotal.show ? <span role="status" style={css(v.shareTotal.style)}>{v.shareTotal.text}</span> : null}
                 </div>
                 {(v.draftOwners || []).map((o: any) => <OwnerRow key={o.id} o={o} v={v} />)}
-                <div style={css("display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px")}>
-                  <input name="owName" ref={v.refOwName} onChange={v.onField} placeholder={v.T.adSoyadUnvan} style={css("grid-column:1 / -1;min-width:0;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:13px;font-weight:600")} />
-                  <input name="owTc" ref={v.refOwTc} onChange={v.onField} placeholder={v.T.tcVergiNo} style={st.fieldCompact} />
-                  <input name="owPhone" ref={v.refOwPhone} onChange={v.onField} placeholder={v.T.telefonPh} style={st.fieldCompact} />
-                  <input name="owShare" ref={v.refOwShare} onChange={v.onField} placeholder={v.T.hissePh} style={st.fieldCompact} />
-                  <input name="owAddr" ref={v.refOwAddr} onChange={v.onField} placeholder={v.T.adresPh} style={st.fieldCompact} />
-                </div>
-                <button onClick={v.addDraftOwner} style={css("height:40px;border:1px dashed var(--pri,#2a3180);background:var(--tint);border-radius:9px;color:var(--brandink);font-size:13px;font-weight:700;cursor:pointer")}>{v.T.arsaSahibiEkle}</button>
+                {v.noDraftOwners ? <div style={css("font-size:12.5px;color:var(--muted);line-height:1.5")}>{v.T.arsaSahibiYokIpucu}</div> : null}
+                <button onClick={v.openOwnerAdd} style={css("height:40px;border:1px dashed var(--pri,#2a3180);background:var(--tint);border-radius:9px;color:var(--brandink);font-size:13px;font-weight:700;cursor:pointer")}>{v.T.arsaSahibiEkle}</button>
+                <label style={css("display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--soft);cursor:pointer")}>
+                  <input type="checkbox" checked={v.ownersRest} onChange={v.onOwnersRest} style={css("margin-top:2px;width:16px;height:16px;accent-color:var(--pri,#2a3180)")} />
+                  <span style={css("display:flex;flex-direction:column;gap:2px")}>
+                    <span style={css("font-size:13px;font-weight:700")}>{v.T.kalanDigerleri}</span>
+                    <span style={css("font-size:12px;color:var(--muted);line-height:1.45")}>{v.ownersRestHint}</span>
+                  </span>
+                </label>
               </div>
               <div style={css("border-top:1px solid var(--line2);padding-top:11px;display:flex;flex-direction:column;gap:8px")}>
                 <div style={st.overline}>{v.T.vekilUp}</div>
                 <div style={css("display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px")}>
                   <input name="prxName" onChange={v.onField} defaultValue={v.draftProxy.name} placeholder={v.T.vekilAdi} style={css("grid-column:1 / -1;min-width:0;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:13px;font-weight:600")} />
                   <input name="prxTc" onChange={v.onField} defaultValue={v.draftProxy.tc} placeholder={v.T.tcVergiNo} style={st.fieldCompact} />
-                  <input name="prxPhone" onChange={v.onField} defaultValue={v.draftProxy.phone} placeholder={v.T.telefonPh} style={st.fieldCompact} />
+                  <input name="prxPhone" type="tel" onChange={v.onField} defaultValue={v.draftProxy.phone} placeholder={v.T.telefonPh} style={st.fieldCompact} />
                   <input name="prxAddr" onChange={v.onField} defaultValue={v.draftProxy.address} placeholder={v.T.adresPh} style={css("grid-column:1 / -1;min-width:0;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:13px;font-weight:600")} />
                 </div>
               </div>
@@ -140,7 +118,7 @@ export function Sheets({ v }: { v: Vals }) {
                 <input name="auFirst" onChange={v.onField} defaultValue={v.draft.first} placeholder={v.T.isim} style={st.fieldGrow} />
                 <input name="auLast" onChange={v.onField} defaultValue={v.draft.last} placeholder={v.T.soyisim} style={st.fieldGrow} />
               </div>
-              <input name="auPhone" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefon2} style={st.field} />
+              <input name="auPhone" type="tel" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefon2} style={st.field} />
               <input name="auCompany" onChange={v.onField} defaultValue={v.draft.company} placeholder={v.T.sirket} style={st.field} />
               <input name="auSicil" onChange={v.onField} defaultValue={v.draft.sicil} placeholder={v.T.odaSicilNo} style={st.field} />
               <input name="auAddress" onChange={v.onField} defaultValue={v.draft.address} placeholder={v.T.adresPh} style={st.field} />
@@ -164,7 +142,7 @@ export function Sheets({ v }: { v: Vals }) {
                 <input name="coLicence" onChange={v.onField} defaultValue={v.draft.licence} placeholder={v.T.yetkiBelgeNo} style={css("flex:1;min-width:130px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
                 <input name="coRank" onChange={v.onField} defaultValue={v.draft.rank} placeholder={v.T.sinifiBC} style={css("flex:1;min-width:110px;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600")} />
               </div>
-              <input name="coPhone" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefonNo} inputMode="tel" autoComplete="off" style={st.field} />
+              <input name="coPhone" type="tel" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefonNo} inputMode="tel" autoComplete="off" style={st.field} />
               <input name="coAddress" onChange={v.onField} defaultValue={v.draft.address} placeholder={v.T.adres} style={st.field} />
               <button onClick={v.saveContractor} style={st.primary}>{v.saveLabel}</button>
             </div>
@@ -173,7 +151,7 @@ export function Sheets({ v }: { v: Vals }) {
           {v.sheetIsInspection ? (<>
             <div style={st.stack11}>
               <input name="ifName" onChange={v.onField} defaultValue={v.draft.name} placeholder={v.T.yapiDenetimFirmaAdi} style={st.field} />
-              <input name="ifPhone" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefonPh} inputMode="tel" style={st.field} />
+              <input name="ifPhone" type="tel" onChange={v.onField} defaultValue={v.draft.phone} placeholder={v.T.telefonPh} inputMode="tel" style={st.field} />
               <div style={css("display:flex;flex-direction:column;gap:8px")}>
                 <div style={css("font-size:11px;font-weight:800;letter-spacing:.5px;color:var(--muted)")}>{v.T.denetcilerUp}</div>
                 {(v.draftInspectors || []).map((r: any) => (
@@ -308,6 +286,7 @@ export function Sheets({ v }: { v: Vals }) {
         </div>
       </div>
     </div>
+    {v.ownerDialog ? <OwnerDialog key={v.ownerDialog.key} owner={v.ownerDialog.owner} onSave={v.ownerDialogSave} onClose={v.closeOwnerDialog} /> : null}
   </>
   );
 }

@@ -33,7 +33,7 @@ impl ProjectService {
             return Err(AppError::Forbidden);
         }
         let mut input = normalize_project(&input)?;
-        check_shares(&mut input.owners)?;
+        check_shares(&mut input.owners, input.owners_rest)?;
         let id = new_id();
         let change = Change {
             kind: PendingKind::Create,
@@ -68,8 +68,8 @@ impl ProjectService {
         let mut input = normalize_project(&input)?;
         // Hisse denetimi yalnızca arsa sahipleri değiştiğinde: eski kayıttaki
         // hatalı hisse, ilgisiz bir alanın düzenlenmesini engellemez.
-        if input.owners != current.owners {
-            check_shares(&mut input.owners)?;
+        if input.owners != current.owners || input.owners_rest != current.owners_rest {
+            check_shares(&mut input.owners, input.owners_rest)?;
         }
         let patch = diff(&current.input(), &input)?;
         if patch.fields.is_empty() {

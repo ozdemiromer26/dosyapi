@@ -141,7 +141,9 @@ pub fn field_labels(fields: &[String]) -> String {
         "province" => "İl",
         "district" => "İlçe",
         "municipality" => "Belediye",
-        "inspectionId" => "Yapı denetim",
+        "inspectionId" | "blocks" => "Bloklar, YİBF ve yapı denetim",
+        "details" => "Proje özellikleri",
+        "ownersRest" => "Arsa sahipleri",
         "inspectors" => "Denetçiler",
         "licence" => "Yetki belgesi",
         "rank" => "Sınıf",
@@ -210,13 +212,21 @@ fn gcd(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
-/// Tapudaki hisseler kesirdir ve toplamı tam olarak 1/1 olmalıdır.
-/// Tek arsa sahibinin hissesi boşsa 1/1 sayılır. Hisseler boşluksuz `pay/payda` olarak saklanır.
-pub fn check_shares(owners: &mut [Owner]) -> AppResult<()> {
+/// Tapudaki hisseler kesirdir ve toplamı tam olarak 1/1 olmalıdır. `rest` işaretliyse girilenler
+/// bir kısmıdır ve kalan pay diğer hissedarlarındır: toplam 1/1'den küçük olmalı, en az bir kişi
+/// girilmelidir. Tek arsa sahibinin hissesi boşsa (kalan yoksa) 1/1 sayılır. Hisseler boşluksuz
+/// `pay/payda` olarak saklanır.
+pub fn check_shares(owners: &mut [Owner], rest: bool) -> AppResult<()> {
     if owners.is_empty() {
+        if rest {
+            return Err(AppError::validation(
+                "Diğer hissedarlar seçiliyse en az bir arsa sahibini hissesiyle girin.",
+            ));
+        }
         return Ok(());
     }
-    if let [only] = owners
+    if !rest
+        && let [only] = owners
         && only.share.trim().is_empty()
     {
         only.share = "1/1".into();
@@ -245,12 +255,194 @@ pub fn check_shares(owners: &mut [Owner]) -> AppResult<()> {
         let g = gcd(next_num, next_den);
         (num, den) = (next_num / g, next_den / g);
     }
-    if (num, den) != (1, 1) {
+    if rest {
+        if num >= den {
+            return Err(AppError::validation(format!(
+                "Diğer hissedarlara pay kalmıyor; girilen hisselerin toplamı {num}/{den}."
+            )));
+        }
+    } else if (num, den) != (1, 1) {
         return Err(AppError::validation(format!(
             "Hisselerin toplamı 1/1 olmalı; şu an {num}/{den}."
         )));
     }
     Ok(())
+}
+
+const MAX_BLOCKS: usize = 50;
+
+/// Bloklar: ad, YİBF ve firma kimliği denetlenir; boş satırlar atılır. Blok listesi gelmeyip
+/// eski alanlar (tek YİBF / firma) geldiyse tek bloğa çevrilir. İlk blok proje alanlarına yansır.
+/// v0.1.4 ve öncesinde açılmış talep yalnız YİBF / firma alanını değiştirir; bloklar o sürümde
+/// yoktu. Onaylanınca değişiklik ilk bloğa yazılır (blok yoksa oluşturulur, boşalırsa kalkar),
+/// böylece ilk blok ile eski alanlar ayrışmaz.
+fn legacy_block_patch(merged: &mut ProjectInput, fields: &[String]) -> AppResult<()> {
+    let legacy = fields.iter().any(|f| f == "yibf" || f == "inspectionId");
+    if !legacy || fields.iter().any(|f| f == "blocks") {
+        return Ok(());
+    }
+    match merged.blocks.first_mut() {
+        Some(first) => {
+            first.yibf = merged.yibf.clone();
+            first.inspection_id = merged.inspection_id.clone();
+            if merged.blocks.len() == 1
+                && merged.blocks[0].name.is_empty()
+                && merged.yibf.is_empty()
+                && merged.inspection_id.is_empty()
+            {
+                merged.blocks.clear();
+            }
+        }
+        None => merged.blocks = normalize_blocks(merged)?,
+    }
+    Ok(())
+}
+
+fn normalize_blocks(input: &ProjectInput) -> AppResult<Vec<ProjectBlock>> {
+    if input.blocks.len() > MAX_BLOCKS {
+        return Err(AppError::validation(format!(
+            "En fazla {MAX_BLOCKS} blok eklenebilir."
+        )));
+    }
+    let source: Vec<ProjectBlock> = if input.blocks.is_empty()
+        && (!input.yibf.trim().is_empty() || !input.inspection_id.trim().is_empty())
+    {
+        vec![ProjectBlock {
+            id: String::new(),
+            name: String::new(),
+            yibf: input.yibf.clone(),
+            inspection_id: input.inspection_id.clone(),
+        }]
+    } else {
+        input.blocks.clone()
+    };
+    let mut out: Vec<ProjectBlock> = Vec::with_capacity(source.len());
+    for block in &source {
+        let name = validate::text(&block.name, "Blok adı", 60)?;
+        let yibf = validate::text(&block.yibf, "YİBF no", 32)?;
+        let inspection_id = if block.inspection_id.trim().is_empty() {
+            String::new()
+        } else {
+            validate::uuid(&block.inspection_id)
+                .map_err(|_| AppError::validation("Yapı denetim firması bulunamadı."))?
+        };
+        if name.is_empty() && yibf.is_empty() && inspection_id.is_empty() && source.len() > 1 {
+            continue;
+        }
+        if !yibf.is_empty() && out.iter().any(|b| b.yibf == yibf) {
+            return Err(AppError::validation(format!(
+                "{yibf} YİBF numarası iki blokta yazılı."
+            )));
+        }
+        let id = if block.id.is_empty() {
+            new_id()
+        } else {
+            validate::text(&block.id, "Kimlik", 64)?
+        };
+        if out.iter().any(|b| b.id == id) {
+            return Err(AppError::validation("Blok kimliği yinelenmiş."));
+        }
+        out.push(ProjectBlock {
+            id,
+            name,
+            yibf,
+            inspection_id,
+        });
+    }
+    if out.len() == 1
+        && out[0].name.is_empty()
+        && out[0].yibf.is_empty()
+        && out[0].inspection_id.is_empty()
+    {
+        out.clear();
+    }
+    Ok(out)
+}
+
+fn pick(value: &str, label: &str, allowed: &[&str]) -> AppResult<String> {
+    let v = value.trim();
+    if v.is_empty() || allowed.contains(&v) {
+        Ok(v.to_string())
+    } else {
+        Err(AppError::validation(format!(
+            "{label} için geçersiz seçim."
+        )))
+    }
+}
+
+/// Alan (m²): rakam, en çok iki ondalık; nokta ya da virgül kabul edilir, virgülle saklanır.
+/// "1.250,5" gibi binlik noktalar atılır.
+fn area(value: &str, label: &str) -> AppResult<String> {
+    let mut v: String = value.chars().filter(|c| !c.is_whitespace()).collect();
+    if v.is_empty() {
+        return Ok(v);
+    }
+    // Virgül varsa ya da noktalar binlik ayraç gibiyse (1.250 / 12.500.000) noktalar atılır.
+    let thousands = v.matches('.').count() > 1
+        || v.split_once('.')
+            .is_some_and(|(a, b)| b.len() == 3 && !a.is_empty() && a.len() <= 3);
+    if v.contains(',') || thousands {
+        v = v.replace('.', "");
+    }
+    let v = v.replace('.', ",");
+    let (int, frac) = v.split_once(',').unwrap_or((v.as_str(), ""));
+    let ok = !int.is_empty()
+        && int.len() <= 9
+        && int.bytes().all(|b| b.is_ascii_digit())
+        && frac.len() <= 2
+        && frac.bytes().all(|b| b.is_ascii_digit())
+        && (frac.is_empty() == !v.contains(','));
+    if !ok {
+        return Err(AppError::validation(format!(
+            "{label} için metrekare yazın (ör. 1250 ya da 1250,5)."
+        )));
+    }
+    let int = int.trim_start_matches('0');
+    let int = if int.is_empty() { "0" } else { int };
+    let frac = frac.trim_end_matches('0');
+    Ok(if frac.is_empty() {
+        int.to_string()
+    } else {
+        format!("{int},{frac}")
+    })
+}
+
+pub const BUILDING_CLASSES: [&str; 15] = [
+    "I-A", "I-B", "II-A", "II-B", "II-C", "III-A", "III-B", "III-C", "IV-A", "IV-B", "IV-C", "V-A",
+    "V-B", "V-C", "V-D",
+];
+
+fn normalize_details(d: &ProjectDetails) -> AppResult<ProjectDetails> {
+    let floors = d.floors.trim();
+    if !floors.is_empty()
+        && !(floors.len() <= 3
+            && floors.bytes().all(|b| b.is_ascii_digit())
+            && floors.parse::<u32>().is_ok_and(|n| (1..=200).contains(&n)))
+    {
+        return Err(AppError::validation(
+            "Kat adedi 1 ile 200 arasında bir sayı olmalı.",
+        ));
+    }
+    Ok(ProjectDetails {
+        urban_renewal: pick(&d.urban_renewal, "Kentsel dönüşüm", &["var", "yok"])?,
+        land_area: area(&d.land_area, "Arsa alanı")?,
+        building_area: area(&d.building_area, "Toplam inşaat alanı")?,
+        land_status: pick(&d.land_status, "Arsa durumu", &["arsa", "bina", "tarla"])?,
+        demolition: pick(
+            &d.demolition,
+            "Yıkım durumu",
+            &["gerekmiyor", "yikilacak", "ruhsat", "yikildi"],
+        )?,
+        building_class: pick(&d.building_class, "Yapı sınıfı", &BUILDING_CLASSES)?,
+        floors: floors.trim_start_matches('0').to_string(),
+        zoning: validate::multiline(&d.zoning, "İmar durumu", 600)?,
+        flat_heating: pick(&d.flat_heating, "Daire ısınma", &["petek", "yerden"])?,
+        building_heating: pick(
+            &d.building_heating,
+            "Bina ısınma",
+            &["kombi", "merkezi", "diger"],
+        )?,
+    })
 }
 
 pub fn normalize_project(input: &ProjectInput) -> AppResult<ProjectInput> {
@@ -276,6 +468,8 @@ pub fn normalize_project(input: &ProjectInput) -> AppResult<ProjectInput> {
             share: validate::text(&owner.share, "Hisse", 32)?,
         });
     }
+    let blocks = normalize_blocks(input)?;
+    let first = blocks.first().cloned().unwrap_or_default();
     let (name, tc, phone, address) = clean_person(
         &input.proxy.name,
         &input.proxy.tc,
@@ -300,16 +494,14 @@ pub fn normalize_project(input: &ProjectInput) -> AppResult<ProjectInput> {
             phone,
             address,
         },
-        yibf: validate::text(&input.yibf, "YİBF no", 32)?,
-        inspection_id: if input.inspection_id.trim().is_empty() {
-            String::new()
-        } else {
-            validate::uuid(&input.inspection_id)
-                .map_err(|_| AppError::validation("Yapı denetim firması bulunamadı."))?
-        },
+        yibf: first.yibf,
+        inspection_id: first.inspection_id,
         province: validate::text(&input.province, "İl", 60)?,
         district: validate::text(&input.district, "İlçe", 80)?,
         municipality: validate::text(&input.municipality, "Belediye", 120)?,
+        owners_rest: input.owners_rest,
+        blocks,
+        details: normalize_details(&input.details)?,
     })
 }
 
@@ -429,7 +621,10 @@ impl ChangeApplier {
             photo_mime: existing.map(|p| p.photo_mime.clone()).unwrap_or_default(),
             assignments: existing.map(|p| p.assignments.clone()).unwrap_or_default(),
             owners: input.owners,
+            owners_rest: input.owners_rest,
             proxy: input.proxy,
+            blocks: input.blocks,
+            details: input.details,
             created_at: existing.map_or(now, |p| p.created_at),
             updated_at: now,
         }
@@ -442,16 +637,26 @@ impl ChangeApplier {
         }
     }
 
-    /// Projeye yazılacak müteahhit unvanı ve yapı denetim firması adı; seçilenler var olmalı.
+    /// Projeye yazılacak müteahhit unvanı ve ilk bloğun yapı denetim firması adı; her blokta
+    /// seçilen firma var olmalı.
     async fn titles(&self, input: &ProjectInput) -> AppResult<(String, String)> {
         let contractor = self.contractor_title(&input.contractor_id).await?;
-        if input.inspection_id.is_empty() {
-            return Ok((contractor, String::new()));
+        let mut first = String::new();
+        for (n, block) in input.blocks.iter().enumerate() {
+            if block.inspection_id.is_empty() {
+                continue;
+            }
+            match self.inspections.get(&block.inspection_id).await? {
+                Some(firm) if n == 0 => first = firm.name,
+                Some(_) => {}
+                None => {
+                    return Err(AppError::validation(
+                        "Seçilen yapı denetim firması bulunamadı.",
+                    ));
+                }
+            }
         }
-        match self.inspections.get(&input.inspection_id).await? {
-            Some(firm) => Ok((contractor, firm.name)),
-            None => Err(AppError::validation("Seçilen yapı denetim firması bulunamadı.")),
-        }
+        Ok((contractor, first))
     }
 
     async fn remove_file(&self, file: &StoredFile) -> AppResult<()> {
@@ -516,7 +721,7 @@ impl ChangeApplier {
         match payload {
             ProjectCreate { id, input } => {
                 let mut input = normalize_project(input)?;
-                check_shares(&mut input.owners)?;
+                check_shares(&mut input.owners, input.owners_rest)?;
                 let titles = self.titles(&input).await?;
                 let project = Self::build_project(id, input, None, titles, self.clock.now());
                 self.projects.insert(&project).await
@@ -524,8 +729,13 @@ impl ChangeApplier {
             ProjectUpdate { id, input, patch } => {
                 let current = self.projects.get(id).await?.ok_or(AppError::NotFound)?;
                 let mut merged = merge(&current.input(), &normalize_project(input)?, patch)?;
-                if patch.fields.iter().any(|f| f == "owners") {
-                    check_shares(&mut merged.owners)?;
+                legacy_block_patch(&mut merged, &patch.fields)?;
+                if patch
+                    .fields
+                    .iter()
+                    .any(|f| f == "owners" || f == "ownersRest")
+                {
+                    check_shares(&mut merged.owners, merged.owners_rest)?;
                 }
                 let titles = self.titles(&merged).await?;
                 let now = self.clock.now();
@@ -735,25 +945,25 @@ mod tests {
     #[test]
     fn shares_must_add_up_to_whole() {
         let mut list = owners(&["1/2", " 1 / 4 ", "2/8"]);
-        check_shares(&mut list).unwrap();
+        check_shares(&mut list, false).unwrap();
         assert_eq!(
             list[1].share, "1/4",
             "boşluklar atılır, kesir sadeleştirilmez"
         );
         assert!(
-            check_shares(&mut owners(&[])).is_ok(),
+            check_shares(&mut owners(&[]), false).is_ok(),
             "arsa sahibi yoksa denetim yok"
         );
-        assert!(check_shares(&mut owners(&["120/480", "360/480"])).is_ok());
-        assert!(check_shares(&mut owners(&["1"])).is_ok());
+        assert!(check_shares(&mut owners(&["120/480", "360/480"]), false).is_ok());
+        assert!(check_shares(&mut owners(&["1"]), false).is_ok());
 
         let mut single = owners(&[""]);
-        check_shares(&mut single).unwrap();
+        check_shares(&mut single, false).unwrap();
         assert_eq!(single[0].share, "1/1", "tek sahibin boş hissesi tamdır");
 
-        let short = check_shares(&mut owners(&["1/2", "1/4"])).unwrap_err();
+        let short = check_shares(&mut owners(&["1/2", "1/4"]), false).unwrap_err();
         assert!(short.to_string().contains("3/4"), "{short}");
-        let over = check_shares(&mut owners(&["1/2", "2/3"])).unwrap_err();
+        let over = check_shares(&mut owners(&["1/2", "2/3"]), false).unwrap_err();
         assert!(over.to_string().contains("7/6"), "{over}");
         for bad in [
             "",
@@ -767,15 +977,108 @@ mod tests {
             "1/2000000000000",
         ] {
             let mut list = owners(&[bad, "1/2"]);
-            assert!(check_shares(&mut list).is_err(), "{bad:?} reddedilmeli");
+            assert!(
+                check_shares(&mut list, false).is_err(),
+                "{bad:?} reddedilmeli"
+            );
         }
         let huge: Vec<String> = (0..40)
             .map(|i| format!("1/{}", 999_999_999_989u128 - i))
             .collect();
         let refs: Vec<&str> = huge.iter().map(String::as_str).collect();
         assert!(
-            check_shares(&mut owners(&refs)).is_err(),
+            check_shares(&mut owners(&refs), false).is_err(),
             "taşma panik değil hata vermeli"
         );
+    }
+
+    #[test]
+    fn rest_shares_leave_room_for_others() {
+        assert!(check_shares(&mut owners(&["1/2"]), true).is_ok());
+        assert!(check_shares(&mut owners(&["1/4", "1/4"]), true).is_ok());
+        assert!(check_shares(&mut owners(&["1/2", "1/2"]), true).is_err());
+        assert!(check_shares(&mut owners(&[""]), true).is_err());
+        assert!(check_shares(&mut owners(&[]), true).is_err());
+    }
+
+    #[test]
+    fn legacy_patch_moves_yibf_into_first_block() {
+        let input = |yibf: &str, block: Option<&str>| -> ProjectInput {
+            let blocks: Vec<serde_json::Value> = block
+                .map(|y| vec![serde_json::json!({ "id": "b1", "name": "", "yibf": y, "inspectionId": "" })])
+                .unwrap_or_default();
+            serde_json::from_value(serde_json::json!({
+                "name": "P", "contractorId": "", "ada": "1", "parsel": "2", "mahalle": "M",
+                "street": "S", "status": "uygulama", "yibf": yibf, "blocks": blocks,
+            }))
+            .unwrap()
+        };
+        let fields = |f: &[&str]| f.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let mut p = input("222", Some("111"));
+        legacy_block_patch(&mut p, &fields(&["yibf"])).unwrap();
+        assert_eq!((p.blocks[0].id.as_str(), p.blocks[0].yibf.as_str()), ("b1", "222"));
+        // Yeni sürüm talebi bloklarla birlikte gelir; dokunulmaz.
+        let mut p = input("333", Some("111"));
+        legacy_block_patch(&mut p, &fields(&["yibf", "blocks"])).unwrap();
+        assert_eq!(p.blocks[0].yibf, "111");
+        // Blok yoksa oluşur, boşalan tek blok kalkar.
+        let mut p = input("444", None);
+        legacy_block_patch(&mut p, &fields(&["yibf"])).unwrap();
+        assert_eq!(p.blocks.len(), 1);
+        assert_eq!(p.blocks[0].yibf, "444");
+        let mut p = input("", Some("111"));
+        legacy_block_patch(&mut p, &fields(&["yibf", "inspectionId"])).unwrap();
+        assert!(p.blocks.is_empty());
+    }
+
+    #[test]
+    fn areas_are_normalised() {
+        assert_eq!(area("1250", "A").unwrap(), "1250");
+        assert_eq!(area("1250.5", "A").unwrap(), "1250,5");
+        assert_eq!(area("1.250,75", "A").unwrap(), "1250,75");
+        assert_eq!(area("1.250,50", "A").unwrap(), "1250,5");
+        assert_eq!(area("80,00", "A").unwrap(), "80");
+        assert_eq!(area("12.500", "A").unwrap(), "12500");
+        assert_eq!(area(" 0350 ", "A").unwrap(), "350");
+        assert_eq!(area("", "A").unwrap(), "");
+        for bad in ["12a", "1,234", "1,", ",5", "-3", "1e5", "1234567890"] {
+            assert!(area(bad, "A").is_err(), "{bad:?} reddedilmeli");
+        }
+    }
+
+    #[test]
+    fn details_accept_only_known_choices() {
+        let ok = ProjectDetails {
+            urban_renewal: "var".into(),
+            land_status: "tarla".into(),
+            building_class: "III-B".into(),
+            floors: "08".into(),
+            ..Default::default()
+        };
+        assert_eq!(normalize_details(&ok).unwrap().floors, "8");
+        for bad in [
+            ProjectDetails {
+                urban_renewal: "belki".into(),
+                ..Default::default()
+            },
+            ProjectDetails {
+                building_class: "VI-A".into(),
+                ..Default::default()
+            },
+            ProjectDetails {
+                floors: "0".into(),
+                ..Default::default()
+            },
+            ProjectDetails {
+                floors: "201".into(),
+                ..Default::default()
+            },
+            ProjectDetails {
+                flat_heating: "soba".into(),
+                ..Default::default()
+            },
+        ] {
+            assert!(normalize_details(&bad).is_err(), "{bad:?} reddedilmeli");
+        }
     }
 }

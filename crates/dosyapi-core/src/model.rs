@@ -281,6 +281,45 @@ pub struct Proxy {
     pub address: String,
 }
 
+/// Küme yapılı projede bir blok: kendi YİBF numarası ve yapı denetim firması olur. Tek yapılı
+/// projede tek satırdır (adı boş kalabilir). İkisi de sonradan girilebilir.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectBlock {
+    #[serde(default)]
+    pub id: Id,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub yibf: String,
+    #[serde(default)]
+    pub inspection_id: Id,
+}
+
+/// Projenin isteğe bağlı nitelikleri. Seçmeli alanlar sabit değerlerden birini alır; boş değer
+/// "girilmedi" demektir. Alanlar tek JSON olarak saklanır; yenisi eklenirse eski kayıtta boş gelir.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ProjectDetails {
+    /// "var" | "yok"
+    pub urban_renewal: String,
+    /// m², virgüllü ondalık (ör. 1250,5)
+    pub land_area: String,
+    pub building_area: String,
+    /// "arsa" | "bina" (arsa üstü bina) | "tarla"
+    pub land_status: String,
+    /// "gerekmiyor" | "yikilacak" | "ruhsat" | "yikildi"
+    pub demolition: String,
+    /// I-A … V-D
+    pub building_class: String,
+    pub floors: String,
+    pub zoning: String,
+    /// "petek" | "yerden"
+    pub flat_heating: String,
+    /// "kombi" | "merkezi" | "diger"
+    pub building_heating: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -314,7 +353,12 @@ pub struct Project {
     /// Meslek bazlı müellif atamaları (meslek başına bir müellif).
     pub assignments: Vec<AuthorAssignment>,
     pub owners: Vec<Owner>,
+    /// Arsa sahiplerinin hisseleri 1/1'e tamamlanmıyorsa kalan pay "diğer hissedarlar"ındır.
+    pub owners_rest: bool,
     pub proxy: Proxy,
+    /// Bloklar; ilk bloğun YİBF ve yapı denetim bilgisi yukarıdaki alanlara da yazılır.
+    pub blocks: Vec<ProjectBlock>,
+    pub details: ProjectDetails,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -347,6 +391,12 @@ pub struct ProjectInput {
     pub district: String,
     #[serde(default)]
     pub municipality: String,
+    #[serde(default)]
+    pub owners_rest: bool,
+    #[serde(default)]
+    pub blocks: Vec<ProjectBlock>,
+    #[serde(default)]
+    pub details: ProjectDetails,
 }
 
 impl Project {
@@ -368,6 +418,9 @@ impl Project {
             province: self.province.clone(),
             district: self.district.clone(),
             municipality: self.municipality.clone(),
+            owners_rest: self.owners_rest,
+            blocks: self.blocks.clone(),
+            details: self.details.clone(),
         }
     }
 }

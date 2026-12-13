@@ -67,7 +67,7 @@ export function AuthScreen({ v }: { v: Vals }) {
               </>) : null}
               <div style={st.rowWrap10}>
                 <label style={css("flex:1;min-width:140px;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--muted)")}>{v.T.telefon}
-                  <input name="phone" onChange={v.onField} placeholder="0532 000 00 00" style={st.fieldAuth} />
+                  <input name="phone" type="tel" onChange={v.onField} placeholder="0532 000 00 00" style={st.fieldAuth} />
                 </label>
                 <label style={css("flex:1;min-width:140px;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:var(--muted)")}>{v.T.sifre}
                   <PassInput name="pass" onChange={v.onField} placeholder={v.T.enAz4Karakter} style={st.fieldAuth} />

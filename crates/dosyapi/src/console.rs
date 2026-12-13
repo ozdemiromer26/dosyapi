@@ -132,7 +132,7 @@ pub async fn master_reset(config: &Config) -> Result<()> {
     let console = open(config).await?;
     let new_password = read_line(&format!(
         "Yeni master şifre (en az {} karakter): ",
-        dosyapi_core::password::MIN_LEN
+        dosyapi_core::password::MASTER_MIN_LEN
     ))?;
     console
         .master()?

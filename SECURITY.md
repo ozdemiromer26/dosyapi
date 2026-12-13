@@ -16,7 +16,7 @@ Güvenlik açıklarını herkese açık kanaldan yazmayın; depo sahibine özel 
 | Yetki aşımı | Her servis yöntemi başında sunucu tarafı denetim; politika `core/policy.rs` içinde saf fonksiyonlardır. İstemcideki gizleme güvenlik sınırı değildir. |
 | IDOR | Kimlikler UUID; görev ve notlarda sahiplik denetimi, başkasının kaydı için 404. |
 | Toplu atama | Girdi türleri `deny_unknown_fields`: şema dışı alan isteği reddeder. |
-| Parola sızıntısı | Argon2id (64 MiB, 3 tur), en az 12 karakter ve zxcvbn denetimi. Belirteçler veritabanında yalnızca anahtarlı özet olarak durur. |
+| Parola sızıntısı | Argon2id (64 MiB, 3 tur) ve zxcvbn denetimi: hesap şifreleri en az 8 karakter, tüm şifreli veriyi koruyan Sistem Paneli (master) şifresi en az 12 karakter ve daha yüksek güç eşiği. Belirteçler veritabanında yalnızca anahtarlı özet olarak durur. |
 | Kaba kuvvet | IP bazlı sınır ve kademeli hesap kilidi: art arda 3 hatalı şifrede 5 dk, 6'da 15 dk, 9'da 60 dk, 12'de süresiz kilit; kilitliyken denemeler sayılmaz, doğru şifre de girmez. Süresiz kilidi yalnızca Sistem Paneli açar (şifre sıfırlama açmaz). Sistem Paneli kullanıcıya süreli ya da süresiz yasak da verebilir; yasak açık oturumları hemen kapatır. Master girişi 5. hatalı denemede 5 dk kilitlenir; kilit bitince her 3 yeni hata bir üst kademe kilitler (15 dk, 30 dk, sonra her 3 hatada 60 dk); kilitliyken doğru şifre de girmez. Kilit ekranı oturum istemediği için yalnızca açılma zamanını ve deneme sayısını gösterir, IP adresi göstermez (adres denetim günlüğündedir). Kilit sunucu konsolundan `dosyapi-ctl master-enable` ile hemen kaldırılır; panel `master-disable` ile tamamen kapatılabilir, kapalıyken açık panel oturumları da düşer. `X-Forwarded-For` yalnızca açıkça güvenilen vekilden okunur. |
 | Kullanıcı numaralandırma | Giriş, kayıt ve şifre sıfırlama hesap varlığını ele vermez; olmayan hesapta da parola özeti hesaplanır. |
 | Veri sızıntısı | TC, telefon, adres ve bekleyen talepler AES-256-GCM ile alan düzeyinde şifreli; dosyalar diskte şifreli ve rastgele adlı. Bağlam (AAD) sayesinde şifreli değer başka satıra taşınamaz. Salt okuma rolleri kişisel veriyi maskeli alır. |
@@ -39,7 +39,7 @@ Güvenlik açıklarını herkese açık kanaldan yazmayın; depo sahibine özel 
 | --- | --- | --- |
 | Demo hesaplar, `1234` şifresi | Yok | Varsayılan parola, ele geçirmenin en kolay yoludur. |
 | Varsayılan kullanıcı şifresi | Tek kullanımlık davet bağlantısı | Sabit şifre tüm hesapları aynı anda riske atar. |
-| En az 4 karakter | En az 12 karakter, zxcvbn | |
+| En az 4 karakter | Hesapta en az 8, master şifrede en az 12 karakter; zxcvbn | 8 karakter zxcvbn ölçeğinde en çok 2 puan alabildiği için hesapta eşik 2, master şifrede 3. |
 | SVG logo | PNG/JPEG/WEBP | SVG betik taşıyabilir. |
 | Yüklenen dosya her role açık | Onaydaki dosya yalnızca yükleyene ve onaylayana açık | |
 | Herkes TC numarasını görür | Yazma yetkisi yoksa maskeli; erişim denetim günlüğüne yazılır | KVKK veri minimizasyonu ve izlenebilirlik. |
@@ -50,7 +50,7 @@ Güvenlik açıklarını herkese açık kanaldan yazmayın; depo sahibine özel 
 
 ```bash
 make test       # birim testleri
-make pentest    # 495 saldırı senaryosu (--timing ile 505)
+make pentest    # 531 saldırı senaryosu (--timing ile 541)
 python3 security/update_test.py --help   # güncelleme saldırıları
 python3 security/goc_testi.py ESKI_IKILI YENI_IKILI   # önceki sürümden yükseltme (göç)
 make audit      # cargo audit + npm audit

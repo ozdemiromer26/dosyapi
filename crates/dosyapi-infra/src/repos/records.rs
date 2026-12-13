@@ -13,12 +13,16 @@ use sqlx::sqlite::SqliteRow;
 struct People {
     owners: Vec<Owner>,
     proxy: Proxy,
+    #[serde(default)]
+    owners_rest: bool,
 }
 
-const PROJECT_SELECT_ALL: &str = "SELECT p.*, c.title AS contractor_title, i.name AS inspection_name
+const PROJECT_SELECT_ALL: &str =
+    "SELECT p.*, c.title AS contractor_title, i.name AS inspection_name
      FROM projects p JOIN contractors c ON c.id = p.contractor_id
      LEFT JOIN inspections i ON i.id = p.inspection_id ORDER BY p.created_at DESC";
-const PROJECT_SELECT_ONE: &str = "SELECT p.*, c.title AS contractor_title, i.name AS inspection_name
+const PROJECT_SELECT_ONE: &str =
+    "SELECT p.*, c.title AS contractor_title, i.name AS inspection_name
      FROM projects p JOIN contractors c ON c.id = p.contractor_id
      LEFT JOIN inspections i ON i.id = p.inspection_id WHERE p.id = ?";
 
@@ -29,6 +33,18 @@ fn optional_id(id: &str) -> Option<&str> {
 
 fn people_ctx(id: &str) -> String {
     format!("projects.people:{id}")
+}
+
+fn block_from(r: &SqliteRow) -> AppResult<ProjectBlock> {
+    Ok(ProjectBlock {
+        id: r.try_get("id").map_err(db_err)?,
+        name: r.try_get("name").map_err(db_err)?,
+        yibf: r.try_get("yibf").map_err(db_err)?,
+        inspection_id: r
+            .try_get::<Option<String>, _>("inspection_id")
+            .map_err(db_err)?
+            .unwrap_or_default(),
+    })
 }
 
 fn assignment_from(r: &SqliteRow) -> AppResult<AuthorAssignment> {
@@ -47,7 +63,10 @@ impl Db {
         &self,
         r: &SqliteRow,
         assignments: Vec<AuthorAssignment>,
+        blocks: Vec<ProjectBlock>,
     ) -> AppResult<Project> {
+        let details: String = r.try_get("details").map_err(db_err)?;
+        let details: ProjectDetails = serde_json::from_str(&details).map_err(AppError::internal)?;
         let id: String = r.try_get("id").map_err(db_err)?;
         let blob: Vec<u8> = r.try_get("people_enc").map_err(db_err)?;
         let plain = self.cipher.decrypt(&people_ctx(&id), &blob)?;
@@ -82,7 +101,10 @@ impl Db {
             photo_mime: r.try_get("photo_mime").map_err(db_err)?,
             assignments,
             owners: people.owners,
+            owners_rest: people.owners_rest,
             proxy: people.proxy,
+            blocks,
+            details,
             created_at: r.try_get("created_at").map_err(db_err)?,
             updated_at: r.try_get("updated_at").map_err(db_err)?,
             id,
@@ -93,9 +115,52 @@ impl Db {
         let people = serde_json::to_vec(&People {
             owners: project.owners.clone(),
             proxy: project.proxy.clone(),
+            owners_rest: project.owners_rest,
         })
         .map_err(AppError::internal)?;
         self.cipher.encrypt(&people_ctx(&project.id), &people)
+    }
+
+    async fn blocks(&self, project_id: &str) -> AppResult<Vec<ProjectBlock>> {
+        let rows = sqlx::query(
+            "SELECT id, name, yibf, inspection_id FROM project_blocks WHERE project_id = ? ORDER BY position",
+        )
+        .bind(project_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
+        rows.iter().map(block_from).collect()
+    }
+
+    /// Blokları baştan yazar (aynı işlem içinde, proje satırıyla birlikte).
+    async fn write_blocks(
+        tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+        p: &Project,
+    ) -> AppResult<()> {
+        sqlx::query("DELETE FROM project_blocks WHERE project_id = ?")
+            .bind(&p.id)
+            .execute(&mut **tx)
+            .await
+            .map_err(db_err)?;
+        for (position, b) in p.blocks.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO project_blocks (project_id, id, position, name, yibf, inspection_id) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(&p.id)
+            .bind(&b.id)
+            .bind(position as i64)
+            .bind(&b.name)
+            .bind(&b.yibf)
+            .bind(optional_id(&b.inspection_id))
+            .execute(&mut **tx)
+            .await
+            .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    fn details_json(p: &Project) -> AppResult<String> {
+        serde_json::to_string(&p.details).map_err(AppError::internal)
     }
 
     async fn assignments(&self, project_id: &str) -> AppResult<Vec<AuthorAssignment>> {
@@ -147,15 +212,28 @@ impl ProjectRepo for Db {
                 .fetch_all(&self.pool)
                 .await
                 .map_err(db_err)?;
+        let block_rows = sqlx::query(
+            "SELECT project_id, id, name, yibf, inspection_id FROM project_blocks ORDER BY position",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db_err)?;
         let mut out = Vec::with_capacity(rows.len());
         for row in &rows {
             let id: String = row.try_get("id").map_err(db_err)?;
+            let of_project =
+                |l: &&SqliteRow| l.try_get::<String, _>("project_id").is_ok_and(|p| p == id);
             let list = links
                 .iter()
-                .filter(|l| l.try_get::<String, _>("project_id").is_ok_and(|p| p == id))
+                .filter(of_project)
                 .map(assignment_from)
                 .collect::<AppResult<Vec<_>>>()?;
-            out.push(self.project_from(row, list)?);
+            let blocks = block_rows
+                .iter()
+                .filter(of_project)
+                .map(block_from)
+                .collect::<AppResult<Vec<_>>>()?;
+            out.push(self.project_from(row, list, blocks)?);
         }
         Ok(out)
     }
@@ -169,16 +247,18 @@ impl ProjectRepo for Db {
         match row {
             Some(r) => {
                 let list = self.assignments(id).await?;
-                Ok(Some(self.project_from(&r, list)?))
+                let blocks = self.blocks(id).await?;
+                Ok(Some(self.project_from(&r, list, blocks)?))
             }
             None => Ok(None),
         }
     }
 
     async fn insert(&self, p: &Project) -> AppResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
         sqlx::query(
-            "INSERT INTO projects (id, name, contractor_id, ada, parsel, pafta, mahalle, street, status, done, note, people_enc, created_at, updated_at, yibf, inspection_id, province, district, municipality)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO projects (id, name, contractor_id, ada, parsel, pafta, mahalle, street, status, done, note, people_enc, created_at, updated_at, yibf, inspection_id, province, district, municipality, details)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&p.id)
         .bind(&p.name)
@@ -199,17 +279,20 @@ impl ProjectRepo for Db {
         .bind(&p.province)
         .bind(&p.district)
         .bind(&p.municipality)
-        .execute(&self.pool)
+        .bind(Self::details_json(p)?)
+        .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-        Ok(())
+        Self::write_blocks(&mut tx, p).await?;
+        tx.commit().await.map_err(db_err)
     }
 
     async fn update(&self, p: &Project) -> AppResult<()> {
+        let mut tx = self.pool.begin().await.map_err(db_err)?;
         sqlx::query(
             "UPDATE projects SET name = ?, contractor_id = ?, ada = ?, parsel = ?, pafta = ?, mahalle = ?, street = ?, status = ?,
              done = ?, note = ?, people_enc = ?, updated_at = ?, yibf = ?, inspection_id = ?, province = ?, district = ?,
-             municipality = ? WHERE id = ?",
+             municipality = ?, details = ? WHERE id = ?",
         )
         .bind(&p.name)
         .bind(&p.contractor_id)
@@ -228,11 +311,13 @@ impl ProjectRepo for Db {
         .bind(&p.province)
         .bind(&p.district)
         .bind(&p.municipality)
+        .bind(Self::details_json(p)?)
         .bind(&p.id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(db_err)?;
-        Ok(())
+        Self::write_blocks(&mut tx, p).await?;
+        tx.commit().await.map_err(db_err)
     }
 
     async fn set_photo(&self, id: &str, mime: &str, at: Timestamp) -> AppResult<()> {
@@ -288,12 +373,14 @@ impl ProjectRepo for Db {
     }
 
     async fn uses_inspection(&self, inspection_id: &str) -> AppResult<bool> {
-        let count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM projects WHERE inspection_id = ?")
-                .bind(inspection_id)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(db_err)?;
+        let count: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM projects WHERE inspection_id = ?1)
+                      + (SELECT COUNT(*) FROM project_blocks WHERE inspection_id = ?1)",
+        )
+        .bind(inspection_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(db_err)?;
         Ok(count > 0)
     }
 }

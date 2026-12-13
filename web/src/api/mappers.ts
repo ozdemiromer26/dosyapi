@@ -111,6 +111,9 @@ export function toInput(entity: string, payload: any) {
     return {
       ...pick(payload, ["name", "contractorId", "ada", "parsel", "pafta", "mahalle", "street", "status", "note"]),
       yibf: payload.yibf || "", inspectionId: payload.inspectionId || "",
+      blocks: (payload.blocks || []).map((b: any) => pick(b, ["id", "name", "yibf", "inspectionId"])),
+      details: pick(payload.details || {}, ["urbanRenewal", "landArea", "buildingArea", "landStatus", "demolition", "buildingClass", "floors", "zoning", "flatHeating", "buildingHeating"]),
+      ownersRest: !!payload.ownersRest,
       province: payload.province || "", district: payload.district || "", municipality: payload.municipality || "",
       owners: (payload.owners || []).map((o: any) => pick(o, ["id", "name", "tc", "phone", "address", "share"])),
       proxy: pick(payload.proxy || {}, ["name", "tc", "phone", "address"]),

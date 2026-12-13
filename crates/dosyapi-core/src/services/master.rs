@@ -280,7 +280,7 @@ impl MasterService {
         if !self.check_password(old).await? {
             return Err(AppError::validation("Mevcut master şifre hatalı."));
         }
-        password::check(new, &[])?;
+        password::check_master(new, &[])?;
         let hash = self.hasher.hash(new)?;
         self.settings.set_json(KEY_MASTER_HASH, &hash).await?;
         self.sessions.delete_kind(SessionKind::Master).await?;
@@ -318,7 +318,7 @@ impl MasterService {
     /// Sunucu konsolundan: yeni master şifre; iki adımlı doğrulama, kilit ve oturumlar sıfırlanır.
     /// Paneli kapatma (`master-disable`) bundan etkilenmez.
     pub async fn console_reset(&self, new_password: &str, meta: &RequestMeta) -> AppResult<()> {
-        password::check(new_password, &[])?;
+        password::check_master(new_password, &[])?;
         let hash = self.hasher.hash(new_password)?;
         self.settings.set_json(KEY_MASTER_HASH, &hash).await?;
         self.settings.remove(KEY_MASTER_TOTP).await?;

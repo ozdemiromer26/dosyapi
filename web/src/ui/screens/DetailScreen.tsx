@@ -3,6 +3,7 @@ import React from "react";
 import { css } from "../css";
 import { NoteBox } from "../parts";
 import type { Vals } from "../../vm/types";
+import { LocationFields, DetailsView } from "./ProjectParts";
 import { LOC } from "../../i18n";
 
 const BTN = "height:40px;padding:0 15px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;font-size:13px;font-weight:700;cursor:pointer";
@@ -66,18 +67,9 @@ function InfoCard({ v }: { v: Vals }) {
                 {i.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.muteahhitEkleArti}</option></> : null}
               </select>
             </div>
-            <div style={css(i.spanThird)}>{label(v.T.yibfNo, "inYibf")}{input("inYibf", i.form.yibf)}</div>
-            <div style={css(i.wide ? "grid-column:span 4;min-width:0" : "grid-column:span 2;min-width:0")}>
-              {label(v.T.yapiDenetimFirmasi, "inInspection")}
-              <select id="inInspection" name="inInspection" onChange={i.onInspection} defaultValue={i.form.inspectionId || ""} style={css("width:100%;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ink)")}>
-                <option value="">{v.T.yapiDenetimSec}</option>
-                {(i.inspectionOptions || []).map((o: any) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                {i.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.yapiDenetimEkleArti}</option></> : null}
-              </select>
+            <div style={css(i.spanAll)}>
+              <LocationFields layout="grid" names={{ il: "inIl", ilce: "inIlce", belediye: "inBelediye" }} values={{ province: i.form.province, district: i.form.district, municipality: i.form.municipality }} onField={v.onField} />
             </div>
-            <div style={css(i.spanThird)}>{label(v.T.il, "inIl")}{input("inIl", i.form.province)}</div>
-            <div style={css(i.spanThird)}>{label(v.T.ilce, "inIlce")}{input("inIlce", i.form.district)}</div>
-            <div style={css(i.spanThird)}>{label(v.T.belediye, "inBelediye")}{input("inBelediye", i.form.municipality)}</div>
             <div style={css(i.spanHalf)}>{label(v.T.mahalle, "inMahalle")}{input("inMahalle", i.form.mahalle)}</div>
             <div style={css(i.spanHalf)}>{label(v.T.caddeSokakVeKapi, "inStreet")}{input("inStreet", i.form.street)}</div>
             <div style={css(i.spanThird)}>{label(v.T.paftaNo, "inPafta")}{input("inPafta", i.form.pafta)}</div>
@@ -108,20 +100,6 @@ function InfoCard({ v }: { v: Vals }) {
                 </div>
               ))}
             </div>
-            <div style={css(RULE + ";padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr)")}>
-              <div style={css("min-width:0;padding-right:14px")}>
-                <dt style={css(LABEL)}>{v.T.yibfNoUp}</dt>
-                <dd style={css(VALUE)}>{i.inspection.yibf}</dd>
-              </div>
-              <div style={css("min-width:0;padding:0 14px;border-left:1px solid var(--line2)")}>
-                <dt style={css(LABEL)}>{v.T.yapiDenetimUp}</dt>
-                <dd style={css(VALUE)}>{i.inspection.firm}</dd>
-                {i.inspection.phone ? <dd style={css(SUB)}>{i.inspection.phone}</dd> : null}
-                {(i.inspection.inspectors || []).map((p: any) => (
-                  <dd key={p.key} style={css(SUB)}>{p.name}{p.tc ? " · " + p.tc : ""}</dd>
-                ))}
-              </div>
-            </div>
             <div style={css(RULE + ";padding-top:12px")}>
               <dt style={css(LABEL)}>{v.T.notlarUp}</dt>
               <dd style={css(VALUE + ";white-space:pre-wrap;font-weight:500;color:" + (i.noNote ? "var(--faint)" : "var(--ink)"))}>{i.noNote ? "—" : i.note}</dd>
@@ -129,6 +107,55 @@ function InfoCard({ v }: { v: Vals }) {
           </dl>
         )}
       </div>
+    </section>
+  );
+}
+
+/** Bloklar: her bloğun YİBF no'su ve yapı denetim firması; kendi penceresinde düzenlenir. */
+function BlocksCard({ v }: { v: Vals }) {
+  const b = v.blocks;
+  return (
+    <section aria-label={v.T.bloklarYibf} style={css(CARD + ";display:flex;flex-direction:column;gap:10px")}>
+      <div style={css(HEAD)}>
+        <h2 style={css(TITLE)}>{v.T.bloklarYibf}</h2>
+        {b.canEdit ? <button onClick={b.onEdit} style={css(SMALL)}>{v.T.duzenle}</button> : null}
+      </div>
+      {b.empty ? <p style={css(SUB + ";margin:0")}>{v.T.blokYokIpucu}</p> : (
+        <div style={css("display:flex;flex-direction:column")}>
+          {(b.rows || []).map((r: any, n: number) => (
+            <div key={r.key} style={css((n ? RULE + ";" : "") + "display:grid;gap:4px 16px;padding:10px 0;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))")}>
+              <div style={css("min-width:0")}>
+                <div style={css(LABEL)}>{v.T.blokUp}</div>
+                <p style={css(VALUE)}>{r.name}</p>
+              </div>
+              <div style={css("min-width:0")}>
+                <div style={css(LABEL)}>{v.T.yibfNoUp}</div>
+                <p style={css(VALUE + (r.noYibf ? ";color:var(--faint);font-weight:500" : ""))}>{r.yibf}</p>
+              </div>
+              <div style={css("min-width:0")}>
+                <div style={css(LABEL)}>{v.T.yapiDenetimUp}</div>
+                <p style={css(VALUE + (r.noFirm ? ";color:var(--faint);font-weight:500" : ""))}>{r.firm}</p>
+                {r.phone ? <p style={css(SUB)}>{r.phone}</p> : null}
+                {(r.inspectors || []).map((p: any) => <p key={p.key} style={css(SUB)}>{p.text}</p>)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Proje özellikleri: arsa ve imar, yapı, ısınma. */
+function DetailsCard({ v }: { v: Vals }) {
+  const d = v.projDetails;
+  return (
+    <section aria-label={v.T.projeOzellikleri} style={css(CARD + ";display:flex;flex-direction:column;gap:12px")}>
+      <div style={css(HEAD)}>
+        <h2 style={css(TITLE)}>{v.T.projeOzellikleri}</h2>
+        {d.canEdit ? <button onClick={d.onEdit} style={css(SMALL)}>{v.T.duzenle}</button> : null}
+      </div>
+      <DetailsView details={d.details} />
     </section>
   );
 }
@@ -158,6 +185,12 @@ function PeopleCard({ v }: { v: Vals }) {
               <span title={v.T.hisse} style={css("flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:7px;background:var(--soft2);color:var(--ink)")}>{o.share}</span>
             </div>
           ))}
+          {p.restShare ? (
+            <div style={css(RULE + ";display:flex;align-items:center;gap:12px;padding:10px 0")}>
+              <p style={css(VALUE + ";flex:1;color:var(--muted)")}>{v.T.digerHissedarlar}</p>
+              <span title={v.T.hisse} style={css("flex:none;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;padding:3px 9px;border-radius:7px;background:var(--soft2);color:var(--muted)")}>{p.restShare}</span>
+            </div>
+          ) : null}
         </div>
         <div style={css(p.proxyColStyle)}>
           <div style={css(LABEL + ";margin-bottom:2px")}>{v.T.vekilUp}</div>
@@ -278,7 +311,9 @@ export function DetailScreen({ v }: { v: Vals }) {
             </div>
 
             <InfoCard v={v} />
+            <BlocksCard v={v} />
             <PeopleCard v={v} />
+            <DetailsCard v={v} />
 
             {v.hasDetailPendings ? (<>
                 <div style={css("background:var(--card);border:1px solid var(--warntext);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:11px")}>

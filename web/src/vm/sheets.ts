@@ -4,7 +4,11 @@ import type { Ctx, Vals } from "./types";
 import { tx } from "../i18n";
 import { esc } from "../documents/template";
 import { uid } from "../domain/constants";
+import { projectBlocks, EMPTY_DETAILS } from "../domain/project";
 /*IMPORTS*/
+
+/** Proje kaydına yazan pencereler (proje, arsa sahipleri, bloklar, özellikler). */
+const PROJECT_SHEETS = ["project", "people", "blocks", "details"];
 
 export function buildSheets(c: Ctx): () => Vals {
   const app = c.app;
@@ -17,10 +21,17 @@ export function buildSheets(c: Ctx): () => Vals {
       sheetIsProject: sh.type === "project", sheetIsPeople: sh.type === "people", sheetIsAuthor: sh.type === "author",
       sheetIsContractor: sh.type === "contractor", sheetIsInspection: sh.type === "inspection", sheetIsDoc: sh.type === "doc", sheetIsConfirm: sh.type === "confirm",
       sheetIsMenu: sh.type === "menu",
-      closeSheet: () => { app.fd = {}; app.setState({ sheet: null, draft: {} }); },
+      sheetIsBlocks: sh.type === "blocks", sheetIsDetails: sh.type === "details",
+      closeSheet: () => { app.fd = {}; app.setState({ sheet: null, draft: {}, ownerDialog: null }); },
+      // Bloklar ve proje özellikleri taslakta tutulur (yazdıkça güncellenir).
+      blocksDraft: (s.draft || {}).blocks || [],
+      onBlocks: (blocks) => app.setState(st => ({ draft: { ...st.draft, blocks } })),
+      detailsDraft: (s.draft || {}).details || {},
+      onDetails: (details) => app.setState(st => ({ draft: { ...st.draft, details } })),
+      addInspectionRecord: () => app.goAddRecord("inspection"),
       draft: s.draft || {},
-      needsApproval: sh.type === "project" || sh.type === "people" ? !directProjects : !directRecords,
-      saveLabel: (sh.type === "project" || sh.type === "people" ? directProjects : directRecords) ? tx("Kaydet") : tx("Onaya Gönder"),
+      needsApproval: PROJECT_SHEETS.indexOf(sh.type) > -1 ? !directProjects : !directRecords,
+      saveLabel: (PROJECT_SHEETS.indexOf(sh.type) > -1 ? directProjects : directRecords) ? tx("Kaydet") : tx("Onaya Gönder"),
       saveProject: () => {
         const d = s.draft || {}, f = app.fd;
         const payload: any = {
@@ -37,8 +48,11 @@ export function buildSheets(c: Ctx): () => Vals {
           municipality: f.prBelediye !== undefined ? f.prBelediye : (d.municipality || ""),
           status: f.prStatus !== undefined ? f.prStatus : (d.status || ""),
           note: f.prNote !== undefined ? f.prNote : (d.note || ""),
-          yibf: f.prYibf !== undefined ? f.prYibf : (d.yibf || ""),
-          inspectionId: f.prInspection !== undefined ? f.prInspection : (d.inspectionId || ""),
+          // İlk blok eski alanlara da yazılır (şablonlar ve eski sürümler bunları okur).
+          blocks: (d.blocks || projectBlocks(d)).map(b => ({ id: b.id, name: String(b.name || "").trim(), yibf: String(b.yibf || "").trim(), inspectionId: b.inspectionId || "" })),
+          yibf: "", inspectionId: "",
+          details: { ...EMPTY_DETAILS, ...(d.details || {}) },
+          ownersRest: !!d.ownersRest,
           authorIds: d.authorIds || [], docs: d.docs || {}, files: d.files || [],
           owners: d.owners || [],
           proxy: {
@@ -47,10 +61,12 @@ export function buildSheets(c: Ctx): () => Vals {
           },
         };
         payload.done = payload.status === "iskan";
+        payload.blocks = payload.blocks.filter((b, n, all) => all.length === 1 || b.name || b.yibf || b.inspectionId);
+        if (payload.blocks[0]) { payload.yibf = payload.blocks[0].yibf; payload.inspectionId = payload.blocks[0].inspectionId; }
         const miss = [["name", tx("İnşaat adı")], ["contractorId", tx("Müteahhit")], ["mahalle", tx("Mahalle")], ["street", tx("Cadde / sokak")], ["ada", tx("Ada no")], ["parsel", tx("Parsel no")], ["status", tx("Proje durumu")]].filter(x => !String(payload[x[0]] || "").trim());
-        if (miss.length) return app.toast(tx("Zorunlu alanlar eksik: ") + miss.map(x => x[1]).join(", ") + tx(". (Yalnızca not alanı isteğe bağlıdır.)"));
-        const shares = payload.owners.length ? shareTotal(payload.owners) : { ok: true, text: "", invalid: [] };
-        if (!shares.ok) return app.toast(shares.text ? tx("Hisselerin toplamı 1/1 olmalı; şu an ") + shares.text + "." : tx("Geçersiz hisse: ") + shares.invalid.join(", "));
+        if (miss.length) return app.toast(tx("Zorunlu alanlar eksik: ") + miss.map(x => x[1]).join(", ") + ".");
+        const shares = shareTotal(payload.owners, payload.ownersRest);
+        if (!shares.ok) return app.toast(shares.message);
         app.commit(d.id ? "update" : "create", "project", payload, (d.id ? tx("Proje düzenleme") : tx("Yeni proje")) + ": " + payload.name);
       },
       onAuJobs: (jobs) => { app.fd.auJobs = jobs; },
@@ -107,7 +123,7 @@ export function buildSheets(c: Ctx): () => Vals {
         const o = sh.obj;
         if (sh.action === "withdraw") { app.setState({ sheet: null }); app.act(() => app.api.post("/approvals/" + o.id + "/withdraw", {}), tx("Talep geri çekildi.")); return; }
         if (sh.entity === "contractor" && s.projects.some(p => p.contractorId === o.id)) { app.setState({ sheet: null }); return app.toast(tx("Bu müteahhit projelerde kullanılıyor; önce projelerden kaldırın.")); }
-        if (sh.entity === "inspection" && s.projects.some(p => p.inspectionId === o.id)) { app.setState({ sheet: null }); return app.toast(tx("Bu yapı denetim firması projelerde kullanılıyor; önce projelerden kaldırın.")); }
+        if (sh.entity === "inspection" && s.projects.some(p => p.inspectionId === o.id || projectBlocks(p).some(b => b.inspectionId === o.id))) { app.setState({ sheet: null }); return app.toast(tx("Bu yapı denetim firması projelerde kullanılıyor; önce projelerden kaldırın.")); }
         const paths = { template: "/templates/", project: "/projects/", author: "/authors/", contractor: "/contractors/", inspection: "/inspections/" };
         const lists = { template: "templates", project: "projects", author: "authors", contractor: "contractors", inspection: "inspections" };
         if (sh.entity === "user") { app.setState({ sheet: null }); app.act(() => app.api.del("/users/" + o.id), o.name + tx(" silindi.")); return; }
