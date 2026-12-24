@@ -22,13 +22,19 @@ export function buildSheets(c: Ctx): () => Vals {
       sheetIsContractor: sh.type === "contractor", sheetIsInspection: sh.type === "inspection", sheetIsDoc: sh.type === "doc", sheetIsConfirm: sh.type === "confirm",
       sheetIsMenu: sh.type === "menu",
       sheetIsBlocks: sh.type === "blocks", sheetIsDetails: sh.type === "details",
-      closeSheet: () => { app.fd = {}; app.setState({ sheet: null, draft: {}, ownerDialog: null }); },
+      closeSheet: () => app.closeSheet(),
+      // Doldurulmuş form çarpı ya da Esc ile sorulmadan kapanmaz.
+      requestCloseSheet: () => app.requestCloseSheet(),
+      leaveAsk: !!s.leaveAsk,
+      leaveStay: () => app.setState({ leaveAsk: false }),
+      leaveDiscard: () => app.closeSheet(),
+      sheetReturnNote: app._parked && app._parked.sheet ? tx("Kaydedince ya da kapatınca yarım kalan forma dönersiniz; yazdıklarınız duruyor.") : "",
       // Bloklar ve proje özellikleri taslakta tutulur (yazdıkça güncellenir).
       blocksDraft: (s.draft || {}).blocks || [],
       onBlocks: (blocks) => app.setState(st => ({ draft: { ...st.draft, blocks } })),
       detailsDraft: (s.draft || {}).details || {},
       onDetails: (details) => app.setState(st => ({ draft: { ...st.draft, details } })),
-      addInspectionRecord: () => app.goAddRecord("inspection"),
+      addInspectionRecord: (blockId) => app.goAddRecord("inspection", { blockId }),
       draft: s.draft || {},
       needsApproval: PROJECT_SHEETS.indexOf(sh.type) > -1 ? !directProjects : !directRecords,
       saveLabel: (PROJECT_SHEETS.indexOf(sh.type) > -1 ? directProjects : directRecords) ? tx("Kaydet") : tx("Onaya Gönder"),
@@ -67,7 +73,7 @@ export function buildSheets(c: Ctx): () => Vals {
         if (miss.length) return app.toast(tx("Zorunlu alanlar eksik: ") + miss.map(x => x[1]).join(", ") + ".");
         const shares = shareTotal(payload.owners, payload.ownersRest);
         if (!shares.ok) return app.toast(shares.message);
-        app.commit(d.id ? "update" : "create", "project", payload, (d.id ? tx("Proje düzenleme") : tx("Yeni proje")) + ": " + payload.name);
+        app.commit(d.id ? "update" : "create", "project", payload, (d.id ? tx("Proje düzenleme") : tx("Yeni proje")) + ": " + payload.name, app._sheetBase);
       },
       onAuJobs: (jobs) => { app.fd.auJobs = jobs; },
       saveAuthor: () => {
@@ -81,7 +87,7 @@ export function buildSheets(c: Ctx): () => Vals {
         };
         if (!payload.first.trim()) return app.toast(tx("İsim zorunlu."));
         if (!payload.jobs.length) return app.toast(tx("En az bir meslek seçin."));
-        app.commit(d.id ? "update" : "create", "author", payload, (d.id ? tx("Müellif düzenleme") : tx("Yeni müellif")) + ": " + payload.first + " " + payload.last);
+        app.commit(d.id ? "update" : "create", "author", payload, (d.id ? tx("Müellif düzenleme") : tx("Yeni müellif")) + ": " + payload.first + " " + payload.last, app._sheetBase);
       },
       saveContractor: () => {
         const d = s.draft || {}, f = app.fd;
@@ -94,7 +100,7 @@ export function buildSheets(c: Ctx): () => Vals {
           address: f.coAddress !== undefined ? f.coAddress : (d.address || ""),
         };
         if (!payload.title.trim()) return app.toast(tx("Firma unvanı zorunlu."));
-        app.commit(d.id ? "update" : "create", "contractor", payload, (d.id ? tx("Müteahhit düzenleme") : tx("Yeni müteahhit")) + ": " + payload.title);
+        app.commit(d.id ? "update" : "create", "contractor", payload, (d.id ? tx("Müteahhit düzenleme") : tx("Yeni müteahhit")) + ": " + payload.title, app._sheetBase);
       },
       // Yapı denetim firması: denetçi satırları taslakta tutulur; alanlar yazıldıkça satıra işlenir.
       draftInspectors: ((s.draft || {}).inspectors || []).map((row, n) => {
@@ -115,13 +121,20 @@ export function buildSheets(c: Ctx): () => Vals {
         };
         if (!payload.name.trim()) return app.toast(tx("Firma adı zorunlu."));
         if (payload.inspectors.some(x => !x.name)) return app.toast(tx("Denetçinin adını girin."));
-        app.commit(d.id ? "update" : "create", "inspection", payload, (d.id ? tx("Yapı denetim düzenleme") : tx("Yeni yapı denetim firması")) + ": " + payload.name);
+        app.commit(d.id ? "update" : "create", "inspection", payload, (d.id ? tx("Yapı denetim düzenleme") : tx("Yeni yapı denetim firması")) + ": " + payload.name, app._sheetBase);
       },
-      confirmText: sh.action === "withdraw" && sh.obj ? "“" + sh.obj.title + tx("” talebi geri çekilecek; değişiklik uygulanmaz.") : sh.entity === "template" && sh.obj ? "“" + sh.obj.name + tx("” şablonu silinecek. Birkaç saniye içinde geri alabilirsiniz.") : sh.obj ? "“" + (sh.obj.name || sh.obj.title || (sh.obj.first + " " + sh.obj.last)) + tx("” kaydı silinecek.") + (sh.entity === "user" ? tx(" Kullanıcı erişimi kalıcı olarak kapanır.") : (sh.entity === "project" ? (directProjects ? tx(" Birkaç saniye içinde geri alabilirsiniz.") : tx(" Talep onaya gönderilecek.")) : (directRecords ? tx(" Birkaç saniye içinde geri alabilirsiniz.") : tx(" Talep onaya gönderilecek.")))) : "",
-      confirmCta: sh.action === "withdraw" ? tx("Talebi geri çek") : sh.entity === "template" ? tx("Şablonu sil") : sh.entity === "user" ? tx("Kullanıcıyı sil") : ((sh.entity === "project" ? directProjects : directRecords) ? tx("Sil") : tx("Onaya gönder")),
+      confirmText: sh.action === "fileDelete" ? "“" + sh.obj.name + (directProjects ? tx("” dosyası kalıcı olarak silinecek. Bu işlem geri alınamaz.") : tx("” dosyasının kaldırılması üst kademe onayına gönderilecek; onaylanınca dosya kalıcı olarak silinir."))
+        : sh.action === "fileReplace" ? "“" + sh.obj.name + tx("” yerine “") + sh.obj.file.name + (directProjects ? tx("” geçecek; eski dosya kalıcı olarak silinecek.") : tx("” onaya gönderilecek; onaylanınca eski dosya kalıcı olarak silinir."))
+        : sh.action === "photoDelete" ? tx("Proje fotoğrafı kalıcı olarak silinecek. Bu işlem geri alınamaz.")
+        : sh.action === "withdraw" && sh.obj ? "“" + sh.obj.title + tx("” talebi geri çekilecek; değişiklik uygulanmaz.") : sh.entity === "template" && sh.obj ? "“" + sh.obj.name + tx("” şablonu silinecek. Birkaç saniye içinde geri alabilirsiniz.") : sh.obj ? "“" + (sh.obj.name || sh.obj.title || (sh.obj.first + " " + sh.obj.last)) + tx("” kaydı silinecek.") + (sh.entity === "user" ? tx(" Kullanıcı erişimi kalıcı olarak kapanır.") : (sh.entity === "project" ? (directProjects ? tx(" Birkaç saniye içinde geri alabilirsiniz.") : tx(" Talep onaya gönderilecek.")) : (directRecords ? tx(" Birkaç saniye içinde geri alabilirsiniz.") : tx(" Talep onaya gönderilecek.")))) : "",
+      confirmCta: sh.action === "fileDelete" || sh.action === "fileReplace" ? (!directProjects ? tx("Onaya gönder") : sh.action === "fileDelete" ? tx("Dosyayı sil") : tx("Dosyayı değiştir")) : sh.action === "photoDelete" ? tx("Fotoğrafı sil") : sh.action === "withdraw" ? tx("Talebi geri çek") : sh.entity === "template" ? tx("Şablonu sil") : sh.entity === "user" ? tx("Kullanıcıyı sil") : ((sh.entity === "project" ? directProjects : directRecords) ? tx("Sil") : tx("Onaya gönder")),
       confirmAction: () => {
         const o = sh.obj;
+        if (sh.action === "fileDelete") { app.setState({ sheet: null }); return app.removeFile(o.id, o.name); }
+        if (sh.action === "fileReplace") { app.setState({ sheet: null }); return app.uploadFiles(o.projectId, o.docTypeId, [o.file]); }
+        if (sh.action === "photoDelete") { app.setState({ sheet: null }); return app.removePhoto(o.projectId); }
         if (sh.action === "withdraw") { app.setState({ sheet: null }); app.act(() => app.api.post("/approvals/" + o.id + "/withdraw", {}), tx("Talep geri çekildi.")); return; }
+        if (sh.entity === "author" && s.projects.some(p => (p.authorIds || []).indexOf(o.id) > -1)) { app.setState({ sheet: null }); return app.toast(tx("Bu müellif projelere atanmış; önce projelerdeki atamasını kaldırın.")); }
         if (sh.entity === "contractor" && s.projects.some(p => p.contractorId === o.id)) { app.setState({ sheet: null }); return app.toast(tx("Bu müteahhit projelerde kullanılıyor; önce projelerden kaldırın.")); }
         if (sh.entity === "inspection" && s.projects.some(p => p.inspectionId === o.id || projectBlocks(p).some(b => b.inspectionId === o.id))) { app.setState({ sheet: null }); return app.toast(tx("Bu yapı denetim firması projelerde kullanılıyor; önce projelerden kaldırın.")); }
         const paths = { template: "/templates/", project: "/projects/", author: "/authors/", contractor: "/contractors/", inspection: "/inspections/" };

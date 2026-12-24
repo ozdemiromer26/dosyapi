@@ -2,6 +2,7 @@ use crate::error::{AppError, AppResult};
 use crate::model::*;
 use crate::ports::*;
 use crate::services::changes::*;
+use crate::validate;
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -60,6 +61,7 @@ impl RecordService {
     ) -> AppResult<(Id, Submitted)> {
         let mode = Self::require_write(actor)?;
         let input = normalize_author(&input)?;
+        validate::changed_tcs(&input.tcs(), &[])?;
         self.check_jobs(&input.jobs).await?;
         let id = new_id();
         let item = change(
@@ -80,11 +82,13 @@ impl RecordService {
         actor: &Actor,
         id: &str,
         input: AuthorInput,
+        base: Option<AuthorInput>,
     ) -> AppResult<Submitted> {
         let mode = Self::require_write(actor)?;
         let current = self.authors.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
-        let input = normalize_author(&input)?;
+        let input = rebase(&current.input(), base.as_ref(), normalize_author(&input)?)?;
+        validate::changed_tcs(&input.tcs(), &current.input().tcs())?;
         self.check_jobs(&input.jobs).await?;
         let patch = diff(&current.input(), &input)?;
         if patch.fields.is_empty() {
@@ -108,6 +112,9 @@ impl RecordService {
         let mode = Self::require_write(actor)?;
         let author = self.authors.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
+        if uses_author(self.projects.as_ref(), id).await? {
+            return Err(AppError::conflict(AUTHOR_IN_USE));
+        }
         let item = change(
             PendingKind::Delete,
             Entity::Author,
@@ -125,6 +132,7 @@ impl RecordService {
     ) -> AppResult<(Id, Submitted)> {
         let mode = Self::require_write(actor)?;
         let input = normalize_contractor(&input)?;
+        validate::changed_tcs(&input.tcs(), &[])?;
         let id = new_id();
         let item = change(
             PendingKind::Create,
@@ -144,11 +152,17 @@ impl RecordService {
         actor: &Actor,
         id: &str,
         input: ContractorInput,
+        base: Option<ContractorInput>,
     ) -> AppResult<Submitted> {
         let mode = Self::require_write(actor)?;
         let current = self.contractors.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
-        let input = normalize_contractor(&input)?;
+        let input = rebase(
+            &current.input(),
+            base.as_ref(),
+            normalize_contractor(&input)?,
+        )?;
+        validate::changed_tcs(&input.tcs(), &current.input().tcs())?;
         let patch = diff(&current.input(), &input)?;
         if patch.fields.is_empty() {
             return Ok(Submitted::Applied);
@@ -193,6 +207,7 @@ impl RecordService {
     ) -> AppResult<(Id, Submitted)> {
         let mode = Self::require_write(actor)?;
         let input = normalize_inspection(&input)?;
+        validate::changed_tcs(&input.tcs(), &[])?;
         let id = new_id();
         let item = change(
             PendingKind::Create,
@@ -212,11 +227,17 @@ impl RecordService {
         actor: &Actor,
         id: &str,
         input: InspectionInput,
+        base: Option<InspectionInput>,
     ) -> AppResult<Submitted> {
         let mode = Self::require_write(actor)?;
         let current = self.inspections.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
-        let input = normalize_inspection(&input)?;
+        let input = rebase(
+            &current.input(),
+            base.as_ref(),
+            normalize_inspection(&input)?,
+        )?;
+        validate::changed_tcs(&input.tcs(), &current.input().tcs())?;
         let patch = diff(&current.input(), &input)?;
         if patch.fields.is_empty() {
             return Ok(Submitted::Applied);

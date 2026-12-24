@@ -183,6 +183,7 @@ impl UserService {
             return Err(AppError::Forbidden);
         }
         self.sessions.delete_for_user(id, None).await?;
+        self.clear_pending_for(id).await?;
         self.users.delete(id).await?;
         self.audit.user(actor, "user.delete", id, "").await
     }
@@ -261,7 +262,9 @@ impl UserService {
 
     async fn clear_pending_for(&self, user_id: &str) -> AppResult<()> {
         for pending in self.pendings.list().await? {
-            if matches!(&pending.payload, PendingPayload::UserApprove { id } if id == user_id) {
+            if matches!(&pending.payload,
+                PendingPayload::UserApprove { id } | PendingPayload::UserDelete { id } if id == user_id)
+            {
                 self.pendings.delete(&pending.id).await?;
             }
         }

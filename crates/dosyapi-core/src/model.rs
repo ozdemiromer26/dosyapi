@@ -998,3 +998,29 @@ pub struct AuditRecord {
     pub detail: String,
     pub hash: String,
 }
+
+/// Kayıttaki TC / vergi numaraları; yeni yazılan numaranın denetiminde eskiyle karşılaştırılır.
+impl ProjectInput {
+    pub fn tcs(&self) -> Vec<&str> {
+        let owners = self.owners.iter().map(|o| o.tc.as_str());
+        owners.chain([self.proxy.tc.as_str()]).collect()
+    }
+}
+
+impl AuthorInput {
+    pub fn tcs(&self) -> Vec<&str> {
+        vec![&self.tc]
+    }
+}
+
+impl ContractorInput {
+    pub fn tcs(&self) -> Vec<&str> {
+        vec![&self.owner_tc]
+    }
+}
+
+impl InspectionInput {
+    pub fn tcs(&self) -> Vec<&str> {
+        self.inspectors.iter().map(|p| p.tc.as_str()).collect()
+    }
+}

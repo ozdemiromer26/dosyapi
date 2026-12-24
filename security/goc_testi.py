@@ -86,7 +86,7 @@ try:
             p_ap = next(p for p in admin.refresh()["projects"] if p["id"] == pid)
             got = [(b["yibf"], b["inspectionId"]) for b in p_ap["blocks"]]
             check("eski talepteki YİBF değişikliği bloğa yansır", got == [("6666666", old_fid)] and p_ap["yibf"] == "6666666", (got, p_ap["yibf"]))
-    r = admin.post("/inspections", {"name": "Göç Denetim", "phone": "", "inspectors": [{"name": "A B", "tc": "56789012345"}]})
+    r = admin.post("/inspections", {"name": "Göç Denetim", "phone": "", "inspectors": [{"name": "A B", "tc": "56789012390"}]})
     fid = r.json().get("id")
     r = admin.put(f"/projects/{pid}", P.project_body(note="eski sürüm talebi", yibf="7654321", inspectionId=fid))
     p_new = next(p for p in admin.refresh()["projects"] if p["id"] == pid)

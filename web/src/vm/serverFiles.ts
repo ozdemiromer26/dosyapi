@@ -1,13 +1,14 @@
 // Görünüm modeli: serverFiles
 import type { Ctx, Vals } from "./types";
 import { tx } from "../i18n";
+import { matches } from "../domain/search";
 import { ic } from "../ui/icons";
 /*IMPORTS*/
 
 export function buildServerFiles(c: Ctx): () => Vals {
   const app = c.app;
   const { s } = c; /*TOP*/
-    const fq = (s.fileQ || "").trim().toLowerCase();
+    const fq = (s.fileQ || "").trim();
     const fxOpen = s.fxOpen || {};
     const extOf = (n) => (n.split(".").pop() || "").toUpperCase().slice(0, 4);
     const dropFile = (id, name) => app.act(() => app.api.del("/master/files/" + id), name + tx(" sunucudan silindi."));
@@ -20,7 +21,7 @@ export function buildServerFiles(c: Ctx): () => Vals {
         { key: "p:" + p.id + ":files", name: tx("Ek dosyalar"), children: (p.files || []).map(f => ({ file: true, name: f.name, meta: f.size + " · " + f.at + " · " + f.by, url: f.url, onDel: () => dropFile(f.id, f.name) })) },
       ],
     }));
-    const fxHit = (n, path) => !fq || (path + " " + n.name).toLowerCase().indexOf(fq) > -1;
+    const fxHit = (n, path) => matches(fq, [path, n.name]);
     const fxCount = (n, path) => n.file ? (fxHit(n, path) ? 1 : 0) : n.children.reduce((a, c) => a + fxCount(c, path + " " + n.name), 0);
     const fxAllKeys = [];
     const fxCollect = (n) => { if (n.file) return; fxAllKeys.push(n.key); n.children.forEach(fxCollect); };

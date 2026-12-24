@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Güncelleme sisteminin uçtan uca sınaması: imza, geri alma ve kurcalama saldırıları.
 
-    python3 security/update_test.py --keygen          # test anahtarı üretir, açık anahtarı yazar
+    target/debug/dosyapi release-keygen --out /tmp/test.key   # test anahtarı üretir, açık anahtarı yazar
     DOSYAPI_RELEASE_PUBKEYS=<açık> cargo build -p dosyapi
-    python3 security/update_test.py --bin target/debug/dosyapi --key <gizli>
+    python3 security/update_test.py --bin target/debug/dosyapi --key /tmp/test.key
 
 Yalnızca 127.0.0.1 üzerinde çalışır; `systemctl` çağrısı sahte betikle değiştirilir.
 """
@@ -53,7 +53,6 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--bin", default="target/debug/dosyapi")
     p.add_argument("--key", default="")
-    p.add_argument("--keygen", default="")
     a = p.parse_args()
     binary = os.path.abspath(a.bin)
     work = tempfile.mkdtemp(prefix="dosyapi-update-")
@@ -104,7 +103,8 @@ def main():
         path = manifest(www, binary, a.key, "0.0.1", signer=binary)
         info = m.post("/master/update/check").json()
         check("eski sürüme dönüş teklif edilmez", info.get("available") is False, info)
-        path = manifest(www, binary, a.key, "0.2.0", signer=binary, minimum="0.1.5")
+        # Yayınlanan 0.1.x sürümlerinin hepsinden yeni; kurulu sürüm ilerledikçe de geçerli kalır.
+        path = manifest(www, binary, a.key, "0.2.0", signer=binary, minimum="0.1.9999")
         info = m.post("/master/update/check").json()
         check("ara sürüm gerektiren güncelleme engellenir", info.get("available") and info.get("blockedReason"), info)
         path = manifest(www, binary, a.key, "0.2.0", signer=binary)

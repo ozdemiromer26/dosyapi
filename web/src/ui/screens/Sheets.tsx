@@ -3,7 +3,7 @@ import React from "react";
 import { css } from "../css";
 import { PoweredBy, NoteBox, MultiSelect } from "../parts";
 import type { Vals } from "../../vm/types";
-import { BlocksEditor, DetailsEditor, LocationFields, OwnerDialog } from "./ProjectParts";
+import { BlocksEditor, DetailsEditor, LeaveAsk, LocationFields, OwnerDialog } from "./ProjectParts";
 
 
 /** Arsa sahibi satırı: hisse yerinde düzeltilir; diğer bilgiler kalemle açılan pencerede. */
@@ -32,9 +32,10 @@ export function Sheets({ v }: { v: Vals }) {
       <div ref={v.dialogRef} role="dialog" aria-modal="true" aria-label={v.sheetTitle} tabIndex={-1} onKeyDown={v.dialogKeys} style={css("outline:none;width:100%;max-width:520px;background:var(--card);border-radius:18px;display:flex;flex-direction:column;max-height:92vh;animation:sheetIn .22s ease;box-shadow:0 20px 50px rgba(0,0,0,.3)")}>
         <div style={css("flex:none;padding:15px 18px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line2)")}>
           <div style={css("flex:1;font-size:16px;font-weight:800")}>{v.sheetTitle}</div>
-          <button onClick={v.closeSheet} aria-label={v.T.kapat} style={css("width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--muted);font-size:14px;font-weight:700;cursor:pointer")}>✕</button>
+          <button onClick={v.requestCloseSheet} aria-label={v.T.kapat} style={css("width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--muted);font-size:14px;font-weight:700;cursor:pointer")}>✕</button>
         </div>
         <div style={css("flex:1;overflow-y:auto;padding:16px 18px 20px;display:flex;flex-direction:column;gap:12px")}>
+          {v.sheetReturnNote ? <NoteBox tone="info" extra="font-size:12px;line-height:1.5">{v.sheetReturnNote}</NoteBox> : null}
 
           {v.sheetIsProject || v.sheetIsPeople || v.sheetIsBlocks || v.sheetIsDetails ? (<>
             <div style={st.stack11}>
@@ -286,7 +287,8 @@ export function Sheets({ v }: { v: Vals }) {
         </div>
       </div>
     </div>
-    {v.ownerDialog ? <OwnerDialog key={v.ownerDialog.key} owner={v.ownerDialog.owner} onSave={v.ownerDialogSave} onClose={v.closeOwnerDialog} /> : null}
+    {v.ownerDialog ? <OwnerDialog key={v.ownerDialog.key} owner={v.ownerDialog.owner} onSave={v.ownerDialogSave} onClose={v.closeOwnerDialog} closer={v.ownerCloser} /> : null}
+    {v.leaveAsk ? <LeaveAsk onStay={v.leaveStay} onLeave={v.leaveDiscard} /> : null}
   </>
   );
 }

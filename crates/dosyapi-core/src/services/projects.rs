@@ -34,6 +34,7 @@ impl ProjectService {
         }
         let mut input = normalize_project(&input)?;
         check_shares(&mut input.owners, input.owners_rest)?;
+        validate::changed_tcs(&input.tcs(), &[])?;
         let id = new_id();
         let change = Change {
             kind: PendingKind::Create,
@@ -59,13 +60,15 @@ impl ProjectService {
         actor: &Actor,
         id: &str,
         input: ProjectInput,
+        base: Option<ProjectInput>,
     ) -> AppResult<Submitted> {
         if !actor.project_mode().can_write() {
             return Err(AppError::Forbidden);
         }
         let current = self.projects.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
-        let mut input = normalize_project(&input)?;
+        let mut input = rebase(&current.input(), base.as_ref(), normalize_project(&input)?)?;
+        validate::changed_tcs(&input.tcs(), &current.input().tcs())?;
         // Hisse denetimi yalnızca arsa sahipleri değiştiğinde: eski kayıttaki
         // hatalı hisse, ilgisiz bir alanın düzenlenmesini engellemez.
         if input.owners != current.owners || input.owners_rest != current.owners_rest {
@@ -101,6 +104,7 @@ impl ProjectService {
         }
         let project = self.projects.get(id).await?.ok_or(AppError::NotFound)?;
         ensure_unlocked(self.pendings.as_ref(), id).await?;
+        ensure_no_open_requests(self.pendings.as_ref(), id).await?;
         let change = Change {
             kind: PendingKind::Delete,
             entity: Entity::Project,
@@ -130,10 +134,23 @@ impl ProjectService {
         } else {
             validate::uuid(author_id)?
         };
-        let label = match self.authors.get(&author_id).await? {
+        let current = project.assignments.iter().find(|a| a.job == job);
+        if current.map_or("", |a| a.author_id.as_str()) == author_id {
+            return Ok(Submitted::Applied);
+        }
+        let label = match check_assignment(self.authors.as_ref(), &job, &author_id).await? {
             Some(a) => format!("{} {}", a.first, a.last),
             None => "—".to_string(),
         };
+        let waiting = self.pendings.list().await?.iter().any(|p| {
+            matches!(&p.payload, PendingPayload::ProjectAuthor { id: target, job: slot, .. }
+                if target == id && *slot == job)
+        });
+        if waiting {
+            return Err(AppError::conflict(
+                "Bu meslek için onay bekleyen bir atama talebi var.",
+            ));
+        }
         let change = Change {
             kind: PendingKind::Update,
             entity: Entity::Project,

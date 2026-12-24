@@ -326,6 +326,7 @@ export function buildTemplates(c: Ctx): () => Vals {
           name: t.name, onPick: () => app.setState(st => ({ gen: { ...st.gen, tplId: t.id } })),
           style: (isDesktop ? "width:100%;text-align:left;padding:10px 11px;line-height:1.35;" : "flex:none;white-space:nowrap;height:36px;padding:0 12px;") + "border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;" + (on ? "background:var(--tint);color:var(--brandink);border:1px solid var(--tintline)" : "background:transparent;color:var(--ink);border:1px solid " + (isDesktop ? "transparent" : "var(--line)")),
         }; }),
+        genMissNote: (() => { const miss = app.genAuthorMiss(gcur, gen); return miss.length ? tx("Bu şablon müellif bilgisi kullanıyor. Önce atayın: ") + miss.join(", ") : ""; })(),
         genNoTpl: !gt.length, genHasTpl: !!gcur, canTpl,
         genPaperRef: app.slotRef("genPaper"), genZoom: String(Math.min(1, Math.max(0.3, availW / pw))),
         genBodyStyle: "flex:1;min-height:0;display:flex;" + (isDesktop ? "flex-direction:row" : "flex-direction:column"),

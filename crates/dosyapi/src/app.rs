@@ -189,7 +189,9 @@ pub async fn build(
         inspections: db.clone(),
         files: db.clone(),
         store: store.clone(),
+        pendings: db.clone(),
         clock: clock.clone(),
+        lock: Arc::default(),
     };
     let gate = ChangeGate {
         applier: applier.clone(),

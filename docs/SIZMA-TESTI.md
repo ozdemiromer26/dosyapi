@@ -1,22 +1,22 @@
 # Sızma testi raporu
 
-Tarih: 2026-12-14. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.5. Testleri yazılımı geliştiren taraf yaptı; bu rapor
+Tarih: 2026-12-24. Hedef: yerel test örneği (`127.0.0.1`), sürüm 0.1.6. Testleri yazılımı geliştiren taraf yaptı; bu rapor
 bağımsız denetimin yerini tutmaz.
 
 ## Sonuçlar
 
 | Sınama | Araç | Sonuç |
 | --- | --- | --- |
-| Saldırı senaryoları | `security/pentest.py` | 531/531 geçti (hata ayıklama derlemesi) |
-| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 541/541 geçti |
-| Sürüm yükseltme (v0.1.4 → 0.1.5) | `security/goc_testi.py` | 24/24 geçti: göç, şifreli veri, eski projedeki YİBF ve firmanın tek bloğa taşınması, bloktaki firmanın silinememesi, eski sürümde açılmış YİBF talebinin onaylanınca bloğa yansıması, eski yedeğin geri yüklenmesi, proje özelliklerinin boş ve "diğer hissedarlar"ın kapalı gelmesi |
-| Sürüm yükseltme (v0.1.0 → 0.1.5) | `security/goc_testi.py` | 21/21 geçti |
+| Saldırı senaryoları | `security/pentest.py` | 562/562 geçti (hata ayıklama derlemesi) |
+| Sürüm derlemesi, gerçek Argon2id | `pentest.py --timing` | 572/572 geçti |
+| Sürüm yükseltme (v0.1.5 → 0.1.6) | `security/goc_testi.py` | 24/24 geçti: göç, şifreli veri, YİBF ve firmanın blokta korunması, bloktaki firmanın silinememesi, eski sürümde açılmış YİBF talebinin onaylanınca bloğa yansıması, eski yedeğin geri yüklenmesi, proje özelliklerinin boş ve "diğer hissedarlar"ın kapalı gelmesi |
+| Sürüm yükseltme (v0.1.0 → 0.1.6) | `security/goc_testi.py` | 21/21 geçti |
 | Kullanıcı numaralandırma süresi | `pentest.py --timing` | Olmayan hesap 68 ms, var olan hesap 69 ms |
 | Güncelleme saldırıları | `security/update_test.py` | 18/18 geçti |
 | SQL enjeksiyonu taraması | sqlmap 1.10 (seviye 3, risk 2) | İki turda toplam 8 farklı uç noktada enjeksiyon bulunmadı |
-| Bilinen açıklar | `cargo audit`, `npm audit` | npm: 0 açık. cargo: 0 açık (lettre 0.11.26, serde_json 1.0.157 ile kapatıldı), 2 istisna (biri geçici, aşağıda) |
+| Bilinen açıklar | `cargo audit`, `npm audit` | npm: 0 açık. cargo: 0 açık (`RUSTSEC-2026-0716`, ammonia 4.2.7 ile kapatıldı; `math` ve `set` etiketlerine izin verilmediği için dosyapı etkilenmiyordu), 2 istisna (biri geçici, aşağıda). `chrono` için "bakımı bırakıldı" uyarısı var (`RUSTSEC-2026-0543`); açık değildir |
 | Statik denetim | clippy `-D warnings`, TypeScript, shellcheck | Temiz |
-| Birim testleri | `cargo test` | 65/65 geçti |
+| Birim testleri | `cargo test` | 70/70 geçti |
 | Temiz kopyadan derleme | `make build` | Geçti |
 
 sqlmap kimliği doğrulanmış oturumla proje, müellif, not, profil uç noktalarını ve URL yolunu taradı. Uygulamaya binlerce yük
@@ -52,6 +52,7 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 | Hesap silme talebi | Üst yöneticinin talep açamaması, alt kademenin talep açması, ikinci talebin reddi, üst kademenin karar verebilmesi, talep edenin kendi talebine karar verememesi, geri çekme |
 | Canlı güncelleme | Oturumsuz ve master oturumuyla akış açma, olayın veri taşımaması, reddedilen ve okuma isteklerinin olay üretmemesi, isteği yapan sekmenin kendi değişikliğini almaması, kullanıcı başına akış sınırı (9. akış 429) ve kapanan akışın yerinin boşalması, oturum kapanınca açık akışın kendiliğinden bitmesi, açık akış varken sunucunun hemen kapanabilmesi; Sistem Paneli akışının oturumsuz ve kullanıcı oturumuyla açılamaması, kullanıcı değişikliğinin panele ulaşması, panelde kendi sekmesinin süzülmesi, akışın veri taşımaması, panel kapatılınca açık akışın bitmesi |
 | Onaylar | Başkasının ya da karar verenin talebi geri çekmesi (IDOR), CSRF'siz geri çekme, aynı talebin ikinci kez geri çekilmesi, geri çekilen değişikliğin uygulanmaması ve kilidin kalkması; sonuçlanan talebin yalnızca talep edene görünmesi ve kullanıcı kimliği sızdırmaması |
+| Tutarlılık | Aynı kaydı eşzamanlı düzenleyen iki kişinin farklı alanlarının korunması, aynı alanda 409; aynı dosya ve meslek için ikinci talebin, tanımsız mesleğe atamanın, bekleyen dosyayı kaldırmanın ve bekleyen talebi olan projeyi silmenin reddi; hesap silme talebinin ve silinmiş kullanıcının talebinin hatasız sonuçlanması; projeye atanmış müellifi silme; adsız malik ve kontrol hanesi tutmayan TC |
 | Toplu atama | Rol, durum ve kimlik alanlarını isteğe ekleme |
 | CSRF | Belirteçsiz istek, başka oturumun belirteci, yabancı köken, giriş CSRF'si, CORS |
 | Enjeksiyon | SQL yükleri, kalıcı XSS, CSS enjeksiyonu, e-posta başlık enjeksiyonu, denetim karakterleri, derin JSON, büyük gövde |
@@ -95,6 +96,10 @@ diye `.cargo/audit.toml` içinde geçici istisnadır; sqlx izin verdiğinde yük
 | 21 | Düşük | Büyük gövde testi bağlantı erken kapandığında testi çökertiyordu | pentest.py | Kopan bağlantı da ret sayılıyor |
 | 22 | Orta | Bilinen açıklı bağımlılıklar: `lettre` (SMTP komut ve başlık enjeksiyonu), `serde_json` (güvenilmeyen JSON'da yığın taşması), `dompurify` | cargo audit, npm audit | Güncellendi |
 | 23 | İşlev | v0.1.4'te açılmış YİBF/firma talebi yükseltmeden sonra onaylanınca blok listesine yansımıyordu; ilk blok ile proje alanları ayrışıyordu | Kod incelemesi | Eski biçimdeki talep ilk bloğa yazılır; birim testi ve göç testi eklendi |
+| 24 | Orta | İki kişi aynı kaydı düzenlerken son kaydeden, diğerinin değiştirdiği alanları eski değerleriyle eziyordu | Kod incelemesi | İstemci formun açıldığı andaki kaydı da gönderir; yalnızca değişen alanlar yazılır, aynı alan değiştiyse 409. Yazmalar sıraya alınır |
+| 25 | Orta | Hesap silme talebini ya da silinmiş kullanıcının talebini onaylamak hata veriyordu; bazı talepler hiçbir zaman sonuçlandırılamıyordu | Kod incelemesi | Karar her durumda yazılır; karşılıksız kalacak talep baştan reddedilir |
+| 26 | Düşük | Projeye atanmış müellif sessizce silinip projeden düşüyordu | Kod incelemesi | Atama kaldırılmadan silinemez |
+| 27 | Düşük | TC kimlik numarasında yalnızca uzunluk denetleniyordu; adsız arsa sahibi kaydedilebiliyordu | Kod incelemesi | Yeni yazılan numarada kontrol haneleri denetlenir; malik adı zorunlu |
 
 ## Sınanamayanlar
 

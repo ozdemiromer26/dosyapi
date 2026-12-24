@@ -1,6 +1,7 @@
 // Görünüm modeli: detail
 import type { Ctx, Vals } from "./types";
 import { tx } from "../i18n";
+import { toInput } from "../api/mappers";
 import { ACCEPT_ATTR, FMT_LABEL, STATUSES, uid } from "../domain/constants";
 import { parseShare, shareTotal } from "../domain/shares";
 import { ic } from "../ui/icons";
@@ -33,7 +34,7 @@ export function buildDetail(c: Ctx): () => Vals {
           meta: [f.size, f.at, f.by].filter(Boolean).join(" · "),
           onDownload: () => app.download(f.name, f.url), canPreview: !!app.previewKind(f.name), onPreview: () => app.openPreview(f.name, f.url),
           canDelete: app.perm("files"), delTitle: tx("Dosyayı kaldır"),
-          onDelete: () => app.removeFile(f.id, f.name),
+          onDelete: () => app.askFileDelete(f.id, f.name),
         })),
         noFiles: !files.length,
         emptyLabel: d.required ? tx("Henüz dosya yüklenmedi — bu belge zorunlu.") : tx("Henüz dosya yüklenmedi."),
@@ -44,7 +45,9 @@ export function buildDetail(c: Ctx): () => Vals {
         onUpload: (e) => {
           const fl = Array.prototype.slice.call(e.target.files || []); if (!fl.length) return;
           try { e.target.value = ""; } catch (er) {}
-          app.uploadFiles(cur.id, d.id, d.multi ? fl : fl.slice(0, 1));
+          if (d.multi || !files.length) return app.uploadFiles(cur.id, d.id, d.multi ? fl : fl.slice(0, 1));
+          // Tek dosyalı belgede yeni dosya eskisinin yerine geçer; eskisi saklanmaz.
+          app.setState({ sheet: { type: "confirm", action: "fileReplace", obj: { projectId: cur.id, docTypeId: d.id, name: files[0].name, file: fl[0] } } });
         },
       };
     };
@@ -62,7 +65,7 @@ export function buildDetail(c: Ctx): () => Vals {
       statusLabel: extFiles.length ? extFiles.length + tx(" dosya") : tx("Yüklenmedi"), statusStyle: pill(extFiles.length ? "ok" : "none"), iconStyle: iconBox(extFiles.length ? "ok" : "none"),
       files: extFiles.map(f => ({
         name: f.name, ext: ((f.name || "").split(".").pop() || "").toUpperCase().slice(0, 4), meta: [f.size, f.at, f.by].filter(Boolean).join(" · "),
-        onDownload: () => app.download(f.name, f.url), canPreview: !!app.previewKind(f.name), onPreview: () => app.openPreview(f.name, f.url), canDelete: app.perm("files"), delTitle: tx("Dosyayı kaldır"), onDelete: () => app.removeFile(f.id, f.name),
+        onDownload: () => app.download(f.name, f.url), canPreview: !!app.previewKind(f.name), onPreview: () => app.openPreview(f.name, f.url), canDelete: app.perm("files"), delTitle: tx("Dosyayı kaldır"), onDelete: () => app.askFileDelete(f.id, f.name),
       })),
       noFiles: !extFiles.length, emptyLabel: tx("Henüz dosya yüklenmedi."), emptyStyle: "font-size:12px;font-weight:700;padding:4px 2px;color:var(--muted)",
       pendingLabel: "", canUpload: app.perm("files"), acceptAttr: "*/*", multi: true, uploadLabel: extFiles.length ? tx("Dosya ekle") : tx("Dosya yükle"),
@@ -95,10 +98,10 @@ export function buildDetail(c: Ctx): () => Vals {
         onPick: (e) => {
           if (!canWriteProjects) return app.toast(tx("Bu işlem için yetkiniz yok."));
           const v = e.target.value;
-          if (v === ADD_OPTION) { e.target.value = selA ? selA.id : ""; return app.goAddRecord("author", pf); }
+          if (v === ADD_OPTION) { e.target.value = selA ? selA.id : ""; return app.goAddRecord("author", { job: pf }); }
           app.act(() => app.api.put("/projects/" + cur.id + "/authors", { job: pf, authorId: v }).then((r) => { if (r.result === "queued") app.toast(tx("Talep üst kademe onayına gönderildi.")); }));
         },
-        onAdd: () => { app.fd = {}; app.setState({ sheet: { type: "author" }, draft: { jobs: [pf] } }); },
+        onAdd: () => app.goAddRecord("author", { job: pf }),
       };
     }) : [];
     const curMiss = cur ? app.authorMiss(cur) : [], profTotal = reqProfs.length;
@@ -111,7 +114,7 @@ export function buildDetail(c: Ctx): () => Vals {
       meta: f.size + " · " + f.at + " · " + f.by,
       canDelete: app.perm("files"),
       onDownload: () => app.download(f.name, f.url), canPreview: !!app.previewKind(f.name), onPreview: () => app.openPreview(f.name, f.url),
-      onDelete: () => app.removeFile(f.id, f.name),
+      onDelete: () => app.askFileDelete(f.id, f.name),
     })) : [];
     const curOwners = cur ? (cur.owners || []) : [];
     const curProxy = (cur && cur.proxy) || {};
@@ -132,6 +135,7 @@ export function buildDetail(c: Ctx): () => Vals {
       noDraftOwners: !((s.draft || {}).owners || []).length,
       openOwnerAdd: () => app.setState({ ownerDialog: { key: "n" + uid(), owner: {} } }),
       ownerDialog: s.ownerDialog || null,
+      ownerCloser: app.ownerCloser,
       closeOwnerDialog: () => app.setState({ ownerDialog: null }),
       ownerDialogSave: (f) => {
         const name = String(f.name || "").trim();
@@ -200,9 +204,10 @@ export function buildDetail(c: Ctx): () => Vals {
             try { e.target.value = ""; } catch (er) {}
             if (file) app.uploadPhoto(cur.id, file);
           },
-          onPhotoRemove: () => app.removePhoto(cur.id),
+          onPhotoRemove: () => app.setState({ sheet: { type: "confirm", action: "photoDelete", obj: { projectId: cur.id } } }),
           onEdit: () => {
             ["inName", "inContractor", "inMahalle", "inStreet", "inPafta", "inAda", "inParsel", "inStatus", "inNote", "inIl", "inIlce", "inBelediye"].forEach(k => { delete app.fd[k]; });
+            app._infoBase = toInput("project", cur);
             app.setState({ infoEdit: cur.id });
           },
           onCancel: () => app.setState({ infoEdit: null }),
@@ -219,8 +224,9 @@ export function buildDetail(c: Ctx): () => Vals {
             province: val("inIl", cur.province), district: val("inIlce", cur.district), municipality: val("inBelediye", cur.municipality),
           },
           contractorOptions: s.contractors.map(x => ({ id: x.id, title: x.title })),
+          contractorKey: "c" + (s.pickSeq || 0),
           canAddContractor: c.canWriteRecords,
-          onContractor: (e) => { if (e.target.value === ADD_OPTION) { e.target.value = (cur && cur.contractorId) || ""; app.goAddRecord("contractor"); } else app.fd[e.target.name] = e.target.value; },
+          onContractor: (e) => { if (e.target.value === ADD_OPTION) { e.target.value = val("inContractor", cur.contractorId); app.goAddRecord("contractor", { info: true }); } else app.fd[e.target.name] = e.target.value; },
           statusOptions: STATUSES.map(x => ({ id: x[0], label: tx(x[1]) })),
           onSave: async () => {
             const payload: any = {
@@ -233,7 +239,7 @@ export function buildDetail(c: Ctx): () => Vals {
             };
             const miss = [["name", tx("İnşaat adı")], ["contractorId", tx("Müteahhit")], ["mahalle", tx("Mahalle")], ["street", tx("Cadde / sokak")], ["ada", tx("Ada no")], ["parsel", tx("Parsel no")]].filter(x => !String(payload[x[0]] || "").trim());
             if (miss.length) return app.toast(tx("Zorunlu alanlar eksik: ") + miss.map(x => x[1]).join(", "));
-            if (await app.commit("update", "project", payload, tx("Proje düzenleme") + ": " + payload.name)) app.setState({ infoEdit: null });
+            if (await app.commit("update", "project", payload, tx("Proje düzenleme") + ": " + payload.name, app._infoBase)) app.setState({ infoEdit: null });
           },
         };
       })(),
@@ -244,7 +250,7 @@ export function buildDetail(c: Ctx): () => Vals {
         const list = projectBlocks(cur);
         return {
           canEdit: canWriteProjects && !curD.locked,
-          onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "blocks" }, draft: { ...cur, blocks: draftBlocks(cur) } }); },
+          onEdit: () => app.openForm("blocks", { ...cur, blocks: draftBlocks(cur) }, cur),
           empty: !list.length,
           many: list.length > 1,
           rows: list.map((b, n) => {
@@ -264,7 +270,7 @@ export function buildDetail(c: Ctx): () => Vals {
         if (!cur) return {};
         return {
           canEdit: canWriteProjects && !curD.locked,
-          onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "details" }, draft: { ...cur, details: { ...EMPTY_DETAILS, ...(cur.details || {}) } } }); },
+          onEdit: () => app.openForm("details", { ...cur, details: { ...EMPTY_DETAILS, ...(cur.details || {}) } }, cur),
           details: cur.details || {},
         };
       })(),
@@ -278,7 +284,7 @@ export function buildDetail(c: Ctx): () => Vals {
         return {
           wide,
           canEdit: canWriteProjects && !curD.locked,
-          onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "people" }, draft: { ...cur } }); },
+          onEdit: () => app.openForm("people", { ...cur }, cur),
           bodyStyle: wide
             ? "display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)"
             : "display:flex;flex-direction:column",

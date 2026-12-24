@@ -23,7 +23,7 @@ export function buildRecords(c: Ctx): () => Vals {
         onSelect: () => app.setState(st => ({ selAuthors: on ? st.selAuthors.filter(x => x !== a.id) : [...st.selAuthors, a.id] })),
         sicilLabel: a.sicil ? tx("Sicil") + " " + a.sicil : "",
         onDoc: () => app.openGen("authors", { ids: [a.id], projectId: "" }, "tp3"),
-        onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "author" }, draft: { ...a } }); },
+        onEdit: () => app.openForm("author", { ...a }, a),
         onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "author", obj: a } }),
       };
     });
@@ -38,7 +38,7 @@ export function buildRecords(c: Ctx): () => Vals {
         checkStyle: check(on), checkMark: on ? "✓" : "",
         onSelect: () => app.setState(st => ({ selContractors: on ? (st.selContractors || []).filter(i => i !== x.id) : [...(st.selContractors || []), x.id] })),
         onDoc: () => app.openGen("contractor", { ids: [x.id] }),
-        onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "contractor" }, draft: { ...x } }); },
+        onEdit: () => app.openForm("contractor", { ...x }, x),
         onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "contractor", obj: x } }),
       };
     });
@@ -47,7 +47,7 @@ export function buildRecords(c: Ctx): () => Vals {
     const filteredInspections = (s.inspections || []).filter(x => projInspectionId === null || x.id === projInspectionId);
     const inspectionsList = filteredInspections.map(x => ({
       ...x, canWrite: canWriteRecords && !lockedRecords.has(x.id),
-      onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "inspection" }, draft: { ...x, inspectors: (x.inspectors || []).map(p => ({ ...p })) } }); },
+      onEdit: () => app.openForm("inspection", { ...x, inspectors: (x.inspectors || []).map(p => ({ ...p })) }, x),
       onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "inspection", obj: x } }),
     }));
     Object.assign(c, { projAuthorIds, filteredAuthors, authorsList, filteredContractors, contractorsList, filteredInspections, inspectionsList });
@@ -109,13 +109,12 @@ export function buildRecords(c: Ctx): () => Vals {
         if (!ids.length) return app.toast(tx("Belge için müteahhit seçin."));
         app.openGen("contractor", { ids });
       },
-      addRecord: () => { app.fd = {}; app.setState({ sheet: { type: I ? "inspection" : A ? "author" : "contractor" }, draft: I ? { inspectors: [] } : {} }); },
+      addRecord: () => app.openForm(I ? "inspection" : A ? "author" : "contractor", I ? { inspectors: [] } : {}),
       professionOptions: s.professions.map(p => ({ name: p })),
       contractorOptions: s.contractors.map(x => ({ id: x.id, title: x.title })),
       inspectionOptions: (s.inspections || []).map(x => ({ id: x.id, name: x.name })),
       canAddContractor: canWriteRecords,
-      onPrInspection: (e) => { if (e.target.value === ADD_OPTION) { e.target.value = ""; app.goAddRecord("inspection"); } else app.fd[e.target.name] = e.target.value; },
-      onPrContractor: (e) => { if (e.target.value === ADD_OPTION) { e.target.value = ""; app.goAddRecord("contractor"); } else app.fd[e.target.name] = e.target.value; },
+      onPrContractor: (e) => { if (e.target.value === ADD_OPTION) app.goAddRecord("contractor", { form: true }); else app.fd[e.target.name] = e.target.value; },
     };
   };
 }

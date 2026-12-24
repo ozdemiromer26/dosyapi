@@ -63,6 +63,7 @@ export function Root({ v }: { v: Vals }) {
                 <button onClick={v.z100Gen} aria-label="%100" style={css("height:30px;padding:0 9px;border:1px solid var(--line);background:var(--card);border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap")}>%100</button>
               </div>
             </div>
+            {v.genMissNote ? <div role="status" style={css("flex:none;padding:9px 14px;background:var(--warn);color:var(--warntext);font-size:12.5px;font-weight:700;line-height:1.45")}>{v.genMissNote}</div> : null}
             <div data-zarea="1" style={css("flex:1;min-height:0;overflow:auto;padding:22px 16px")}>
               <div ref={v.genPaperRef}></div>
             </div>

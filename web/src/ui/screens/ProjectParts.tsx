@@ -72,7 +72,7 @@ export function LocationFields({ names, values, onField, layout = "row" }: {
  *  firma çoğu zaman sonraki aşamada girilir. */
 export function BlocksEditor({ blocks, onChange, inspections, canAddInspection, onAddInspection }: {
   blocks: any[]; onChange: (list: any[]) => void; inspections: { id: string; name: string }[];
-  canAddInspection?: boolean; onAddInspection?: () => void;
+  canAddInspection?: boolean; onAddInspection?: (blockId: string) => void;
 }) {
   const set = (id: string, patch: any) => onChange(blocks.map(b => (b.id === id ? { ...b, ...patch } : b)));
   const many = blocks.length > 1;
@@ -85,7 +85,7 @@ export function BlocksEditor({ blocks, onChange, inspections, canAddInspection, 
           <input aria-label={tx("YİBF no")} value={b.yibf} placeholder={tx("YİBF no (sonra)")} inputMode="numeric"
             onChange={(e) => set(b.id, { yibf: e.target.value })} style={css(FIELD + ";font-size:13px")} />
           <select aria-label={tx("Yapı denetim firması")} value={b.inspectionId || ""} style={css(SELECT + ";font-size:13px")}
-            onChange={(e) => { if (e.target.value === ADD_OPTION) { if (onAddInspection) onAddInspection(); } else set(b.id, { inspectionId: e.target.value }); }}>
+            onChange={(e) => { if (e.target.value === ADD_OPTION) { if (onAddInspection) onAddInspection(b.id); } else set(b.id, { inspectionId: e.target.value }); }}>
             <option value="">{tx("Yapı denetim (sonra)")}</option>
             {inspections.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             {canAddInspection ? <><option disabled value="">──────────</option><option value={ADD_OPTION}>{tx("+ Yapı denetim firması ekle")}</option></> : null}
@@ -178,14 +178,47 @@ export function DetailsView({ details }: { details: any }) {
 
 const OW = "min-width:0;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 11px;font-size:14px;font-weight:600;color:var(--ink)";
 
+/** Kaydedilmemiş form kapatılırken sorulur. Esc ya da "Düzenlemeye dön" formu olduğu gibi bırakır. */
+export function LeaveAsk({ onStay, onLeave }: { onStay: () => void; onLeave: () => void }) {
+  const stay = React.useRef<HTMLButtonElement>(null), leave = React.useRef<HTMLButtonElement>(null);
+  React.useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    if (stay.current) stay.current.focus();
+    return () => { if (back && back.isConnected) back.focus(); };
+  }, []);
+  return (
+    <div style={css("position:fixed;inset:0;z-index:64;background:rgba(10,14,30,.45);display:flex;align-items:center;justify-content:center;padding:16px")}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="leaveT" aria-describedby="leaveD"
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") onStay();
+          if (e.key === "Tab") { e.preventDefault(); const next = document.activeElement === stay.current ? leave.current : stay.current; if (next) next.focus(); }
+        }}
+        style={css("width:100%;max-width:400px;background:var(--card);border-radius:16px;box-shadow:0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:12px;padding:18px")}>
+        <div id="leaveT" style={css("font-size:15px;font-weight:800")}>{tx("Kaydedilmemiş değişiklikler")}</div>
+        <div id="leaveD" style={css("font-size:13px;color:var(--muted);font-weight:600;line-height:1.55")}>{tx("Pencereyi kapatırsanız yazdıklarınız silinir.")}</div>
+        <div style={css("display:flex;gap:8px;flex-wrap:wrap")}>
+          <button ref={leave} onClick={onLeave} style={css("flex:1;min-width:140px;height:42px;border:1px solid var(--errline);background:var(--err);color:var(--errtext);border-radius:9px;font-size:13px;font-weight:700;cursor:pointer")}>{tx("Kaydetmeden kapat")}</button>
+          <button ref={stay} onClick={onStay} style={css("flex:1;min-width:140px;height:42px;border:none;background:var(--pri,#2a3180);color:#fff;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer")}>{tx("Düzenlemeye dön")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Arsa sahibi ekleme/düzeltme penceresi (arsa sahipleri penceresinin üstünde açılır). */
-export function OwnerDialog({ owner, onSave, onClose }: { owner: any; onSave: (o: any) => boolean; onClose: () => void }) {
-  const [f, setF] = React.useState({ name: owner.name || "", tc: owner.tc || "", phone: owner.phone || "", address: owner.address || "", share: owner.share || "" });
+export function OwnerDialog({ owner, onSave, onClose: close, closer }: { owner: any; onSave: (o: any) => boolean; onClose: () => void; closer?: { current: (() => void) | null } }) {
+  const [first] = React.useState({ name: owner.name || "", tc: owner.tc || "", phone: owner.phone || "", address: owner.address || "", share: owner.share || "" });
+  const [f, setF] = React.useState(first);
+  const [ask, setAsk] = React.useState(false);
+  const onClose = () => { if (ask) setAsk(false); else if (JSON.stringify(f) !== JSON.stringify(first)) setAsk(true); else close(); };
+  // Odak pencerenin dışındayken basılan Esc de (AppCore.closeTopLayer) aynı yoldan kapanır.
+  React.useEffect(() => { if (closer) closer.current = onClose; return () => { if (closer) closer.current = null; }; });
   const box = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { const el = box.current && box.current.querySelector("input"); if (el) (el as HTMLInputElement).focus(); }, []);
   const set = (k: string) => (e: any) => setF({ ...f, [k]: k === "phone" ? phoneInput(e) : e.target.value });
-  const save = () => { if (onSave(f)) onClose(); };
-  return (
+  const save = () => { if (onSave(f)) close(); };
+  return (<>
     <div onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={css("position:fixed;inset:0;z-index:62;background:rgba(10,14,30,.45);display:flex;align-items:center;justify-content:center;padding:16px")}>
       <div ref={box} role="dialog" aria-modal="true" aria-label={owner.id ? tx("Arsa sahibini düzenle") : tx("Arsa sahibi ekle")}
@@ -219,5 +252,6 @@ export function OwnerDialog({ owner, onSave, onClose }: { owner: any; onSave: (o
         </div>
       </div>
     </div>
-  );
+    {ask ? <LeaveAsk onStay={() => setAsk(false)} onLeave={close} /> : null}
+  </>);
 }

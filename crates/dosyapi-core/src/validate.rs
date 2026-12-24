@@ -140,6 +140,34 @@ pub fn tax_id(value: &str) -> AppResult<String> {
     Ok(v.to_string())
 }
 
+/// TC kimlik numarasının kontrol haneleri: 10. hane ilk dokuz haneden, 11. hane ilk on
+/// haneden hesaplanır; numara 0 ile başlamaz.
+fn tc_checksum(value: &str) -> bool {
+    let d: Vec<u32> = value.chars().filter_map(|c| c.to_digit(10)).collect();
+    if d.len() != 11 || d[0] == 0 {
+        return false;
+    }
+    let odd: u32 = d[..9].iter().step_by(2).sum();
+    let even: u32 = d[1..8].iter().step_by(2).sum();
+    (odd * 7 + 100 - even) % 10 == d[9] && d[..10].iter().sum::<u32>() % 10 == d[10]
+}
+
+/// Kontrol haneleri yalnızca yeni yazılan TC'lerde aranır: eski kayıttaki hatalı numara,
+/// ilgisiz bir alanın düzenlenmesini engellemez. 10 haneli vergi numaraları bu denetime girmez.
+pub fn changed_tcs(next: &[&str], current: &[&str]) -> AppResult<()> {
+    match next
+        .iter()
+        .find(|v| v.len() == 11 && !current.contains(v) && !tc_checksum(v))
+    {
+        // Kişisel veri günlüğe ya da ekran görüntüsüne düşmesin: yalnızca son iki hane yazılır.
+        Some(bad) => Err(AppError::validation(format!(
+            "Sonu {} ile biten TC kimlik numarası geçersiz; rakamları kontrol edin.",
+            bad.get(9..).unwrap_or_default()
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// ISO tarih (YYYY-MM-DD) ya da boş.
 pub fn iso_date(value: &str) -> AppResult<String> {
     let v = value.trim();
@@ -233,6 +261,15 @@ mod tests {
             "2030-1-1",
         ] {
             assert!(iso_date(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn tc_checksum_applies_to_new_numbers_only() {
+        assert!(changed_tcs(&["10000000146", "", "1234567890"], &[]).is_ok());
+        for bad in ["11111111111", "10000000147", "10000000156", "01234567890"] {
+            assert!(changed_tcs(&[bad], &[]).is_err(), "{bad}");
+            assert!(changed_tcs(&[bad], &[bad]).is_ok(), "eski kayıt: {bad}");
         }
     }
 

@@ -9,6 +9,8 @@ export function setLang(value: string) {
 /** Sunucudan gelen, içinde süre geçen iletiler: birebir tabloyla değil kalıpla çevrilir. */
 const unit = (n: string, u: string) => n + " " + (u === "saat" ? (n === "1" ? "hour" : "hours") : (n === "1" ? "minute" : "minutes"));
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Sonu (\d+) ile biten TC kimlik numarası geçersiz; rakamları kontrol edin\.$/, (m) => "The ID number ending in " + m[1] + " is not valid; check the digits."],
+  [/^Siz düzenlerken başka biri aynı alanı değiştirdi: (.+)\. Formu kapatıp güncel kayıtla yeniden açın\.$/, (m) => "Someone else changed the same field while you were editing: " + m[1] + ". Close the form and reopen it with the current record."],
   [/^Master şifre hatalı\. (\d+) deneme hakkınız kaldı\.$/, (m) => "Wrong master password. " + m[1] + (m[1] === "1" ? " attempt" : " attempts") + " left."],
   [/^Bu yedek daha yeni bir dosyapı sürümüyle \((.+?)\) alınmış; bu sunucu (.+?)\. Geri yüklemek için önce sunucuyu en az (.+?) sürümüne güncelleyin\.$/, (m) => "This backup was made by a newer dosyapı version (" + m[1] + "); this server runs " + m[2] + ". Update the server to at least " + m[3] + " before restoring it."],
   [/^Yedekte (\d+) dosya eksik\.$/, (m) => m[1] + (m[1] === "1" ? " file is" : " files are") + " missing from the backup."],

@@ -3,6 +3,7 @@ import type { Ctx, Vals } from "./types";
 import { draftBlocks, newBlock, EMPTY_DETAILS } from "../domain/project";
 import { STATUSES, STATUS_LABEL } from "../domain/constants";
 import { tx } from "../i18n";
+import { matches } from "../domain/search";
 /*IMPORTS*/
 
 export function buildProjects(c: Ctx): () => Vals {
@@ -32,17 +33,19 @@ export function buildProjects(c: Ctx): () => Vals {
       authorMiss: app.authorMiss(p).length ? tx("Eksik müellif: ") + app.authorMiss(p).join(", ") : "", hasAuthorMiss: app.authorMiss(p).length > 0,
       missingList: missingDocs(p).map(d => ({ id: d.id, name: d.name })),
       onOpen: () => app.setState({ tab: "detail", projectId: p.id }),
-      onEdit: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { ...p, blocks: draftBlocks(p), details: { ...EMPTY_DETAILS, ...(p.details || {}) } } }); },
+      onEdit: () => app.openForm("project", { ...p, blocks: draftBlocks(p), details: { ...EMPTY_DETAILS, ...(p.details || {}) } }, p),
       onDoc: () => app.openGen("project", { projectId: p.id }),
       onDelete: () => app.setState({ sheet: { type: "confirm", action: "delete", entity: "project", obj: p } }),
     });
 
-    const q = s.q.trim().toLowerCase();
+    const q = s.q.trim();
+    const searchFields = (p) => [p.name, p.contractor, p.mahalle, p.street, p.district, p.province, p.municipality, p.ada, p.parsel, p.ada + "/" + p.parsel,
+      p.yibf, ...(p.blocks || []).flatMap(b => [b.name, b.yibf]), ...(p.owners || []).map(o => o.name)];
     const allProjects = s.projects.map(decorate);
     const inFilter = (p, f) => f === "all" ? true : f === "active" ? !p.done : f === "done" ? !!p.done : f === "missing" ? !p.done && p.docMissing > 0 : statusOf(p) === f;
     const selFilters = (s.filters && s.filters.length) ? s.filters : ["all"];
     const matchFilters = (p) => selFilters.indexOf("all") > -1 ? true : selFilters.some(f => inFilter(p, f));
-    const visibleProjects = allProjects.filter(p => matchFilters(p) && (!q || p.name.toLowerCase().includes(q) || p.contractor.toLowerCase().includes(q) || (p.mahalle || "").toLowerCase().includes(q) || (p.street || "").toLowerCase().includes(q)));
+    const visibleProjects = allProjects.filter(p => matchFilters(p) && matches(q, searchFields(p)));
     const filterDefs = [["all", tx("Tümü")]].concat(STATUSES);
     const filterOptions = filterDefs.map(f => {
       const on = selFilters.indexOf(f[0]) > -1;
@@ -81,7 +84,7 @@ export function buildProjects(c: Ctx): () => Vals {
       setCardView: () => app.setState({ projView: "card" }), setListView: () => app.setState({ projView: "list" }),
       docPendingList: docPending.slice(0, 4), hasDocPending: docPending.length > 0, noDocPending: docPending.length === 0,
       permNotice: pm === "approve" ? tx("Rolünüz onaylı düzenleme: eklediğiniz, değiştirdiğiniz ve sildiğiniz kayıtlar üst kademe onayına düşer.") : pm === "read" ? tx("Rolünüz salt okuma yetkisine sahip.") : "",
-      newProject: () => { app.fd = {}; app.setState({ sheet: { type: "project" }, draft: { done: false, blocks: [newBlock()], details: { ...EMPTY_DETAILS } } }); },
+      newProject: () => app.openForm("project", { done: false, blocks: [newBlock()], details: { ...EMPTY_DETAILS } }),
 
     };
   };

@@ -12,6 +12,19 @@ import { printFrame } from "../documents/print";
 const STORE_LANG = "dosyapi.lang";
 const STORE_THEME = "dosyapi.theme";
 
+/** Proje kaydına yazan pencereler ve bütün kayıt formları. */
+const PROJECT_FORMS = ["project", "people", "blocks", "details"];
+const FORMS = [...PROJECT_FORMS, "author", "contractor", "inspection"];
+/** Proje detayındaki bilgi formunun alan adları (inName, inNote…); pencerelerden bağımsız yaşar. */
+const INFO_FIELD = /^in[A-Z]/;
+/** Proje penceresindeki alan adı → taslaktaki karşılığı. */
+const PROJECT_FIELDS = {
+  prName: "name", prContractor: "contractorId", prAda: "ada", prParsel: "parsel", prPafta: "pafta", prMahalle: "mahalle", prStreet: "street",
+  prIl: "province", prIlce: "district", prBelediye: "municipality", prStatus: "status", prNote: "note",
+};
+/** Taslağın karşılaştırma metni; "_" ile başlayanlar yalnızca ekrana ait anahtarlardır. */
+const snapshot = (draft) => JSON.stringify(draft || {}, (k, v) => (k[0] === "_" ? undefined : v));
+
 function initialState() {
   return {
     ...emptyDomain(),
@@ -40,6 +53,7 @@ export class AppCore extends React.Component<any, any> {
     this.r = {};
     this._refs = {};
     this._zh = {};
+    this.ownerCloser = { current: null };
     this.state = initialState();
   }
 
@@ -54,7 +68,7 @@ export class AppCore extends React.Component<any, any> {
     document.addEventListener("mousedown", this._rbH);
     this._escH = (e) => { if (e.key === "Escape") this.closeTopLayer(); };
     document.addEventListener("keydown", this._escH);
-    this._unloadH = (e) => { if (this.state.tplDirty) { e.preventDefault(); e.returnValue = ""; } };
+    this._unloadH = (e) => { if (this.state.tplDirty || this.formDirty()) { e.preventDefault(); e.returnValue = ""; } };
     window.addEventListener("beforeunload", this._unloadH);
     // Adres çubuğuna #sistem yazılınca sayfa yenilenmez; panele buradan geçilir.
     this._hashH = () => { if (window.location.hash.toLowerCase() === "#sistem" && this.state.mode !== "master") this.enterMaster(); };
@@ -123,10 +137,57 @@ export class AppCore extends React.Component<any, any> {
     const s = this.state;
     if (s.preview) return this.closePreview();
     if (s.rbMenu) return this.setState({ rbMenu: null });
-    if (s.ownerDialog) return this.setState({ ownerDialog: null });
-    if (s.sheet) { this.fd = {}; return this.setState({ sheet: null, draft: {} }); }
+    if (s.leaveAsk) return this.setState({ leaveAsk: false });
+    if (s.ownerDialog) return this.ownerCloser.current ? this.ownerCloser.current() : this.setState({ ownerDialog: null });
+    if (s.sheet) return this.requestCloseSheet();
     if (s.gen) return this.setState({ gen: null });
     if (s.notifOpen || s.profileMenuOpen || s.filterMenuOpen || s.dd) this.setState({ notifOpen: false, profileMenuOpen: false, filterMenuOpen: false, dd: null });
+  }
+
+  /** Kayıt formunu açar. `record` düzenlenen kaydın o anki hâlidir: kaydederken sunucuya "base"
+   *  olarak gider, böylece bu arada başkasının değiştirdiği alanlar ezilmez. */
+  openForm(type, draft, record?) {
+    this.clearSheetFields();
+    this._parked = null;
+    this._sheetBase = record ? toInput(PROJECT_FORMS.indexOf(type) > -1 ? "project" : type, record) : null;
+    this._sheetSnap = snapshot(draft);
+    this.setState({ sheet: { type }, draft, ownerDialog: null, leaveAsk: false });
+  }
+  /** Pencere alanlarını temizler; proje detayında açık duran bilgi formunun alanları (in…) kalır. */
+  clearSheetFields() {
+    for (const key of Object.keys(this.fd)) if (!INFO_FIELD.test(key)) delete this.fd[key];
+  }
+  /** Açık formda kaydedilmemiş bir şey var mı? */
+  formDirty() {
+    const s = this.state;
+    if (this._parked && this._parked.sheet) return true;
+    if (s.infoEdit && Object.keys(this.fd).some((k) => INFO_FIELD.test(k))) return true;
+    return this.sheetDirty();
+  }
+  sheetDirty() {
+    const s = this.state;
+    if (!s.sheet || FORMS.indexOf(s.sheet.type) < 0) return false;
+    return Object.keys(this.fd).some((k) => !INFO_FIELD.test(k)) || snapshot(s.draft) !== this._sheetSnap;
+  }
+  requestCloseSheet() {
+    if (this.sheetDirty()) return this.setState({ leaveAsk: true });
+    this.closeSheet();
+  }
+  /** Pencereyi kapatır. "+ ekle" ile gelinmişse yarım kalan forma döner ve yeni kaydı (varsa) orada seçer. */
+  closeSheet(createdId = "") {
+    this.clearSheetFields();
+    this._sheetBase = null;
+    const back = this._parked;
+    this._parked = null;
+    if (!back) return this.setState({ sheet: null, draft: {}, ownerDialog: null, leaveAsk: false });
+    const draft = { ...back.draft }, place = back.place;
+    Object.assign(this.fd, back.fd);
+    this._sheetBase = back.base;
+    this._sheetSnap = back.snap;
+    if (createdId && place.form) { draft.contractorId = createdId; this.fd.prContractor = createdId; }
+    if (createdId && place.info) this.fd.inContractor = createdId;
+    if (createdId && place.blockId) draft.blocks = (draft.blocks || []).map((b) => (b.id === place.blockId ? { ...b, inspectionId: createdId } : b));
+    this.setState((st) => ({ sheet: back.sheet, draft, ownerDialog: null, leaveAsk: false, pickSeq: (st.pickSeq || 0) + 1 }));
   }
 
   /** Pencere açılınca odak içeri alınır, kapanınca açan düğmeye döner. */
@@ -335,14 +396,16 @@ export class AppCore extends React.Component<any, any> {
       const next = this.withoutPending(mapBootstrap(data));
       // Açık proje başka bir oturumda silindiyse (ya da erişim kalktıysa) listeye dön.
       const gone = this.state.tab === "detail" && this.state.projectId && !next.projects.some((p) => p.id === this.state.projectId);
-      this.setState({ ...next, ...(gone ? { tab: "projects", projectId: null, sheet: null } : {}) });
+      if (gone) this._parked = null;
+      this.setState({ ...next, ...(gone ? { tab: "projects", projectId: null, sheet: null, leaveAsk: false, infoEdit: null } : {}) });
       if (gone) this.toast(tx("Açık olan proje artık erişilebilir değil."));
     }
   }
 
   fail(error: any) {
     if (error && error.status === 401 && this.state.mode === "app") {
-      this.setState({ session: null, mode: "auth", authMode: "login", sheet: null, authError: tx(error.message) });
+      this._parked = null;
+      this.setState({ session: null, mode: "auth", authMode: "login", sheet: null, leaveAsk: false, authError: tx(error.message) });
       return;
     }
     if (error && error.status === 401 && this.state.mode === "master") {
@@ -419,9 +482,10 @@ export class AppCore extends React.Component<any, any> {
   async logout() {
     try { await this.api.post("/auth/logout", {}); } catch (e) {}
     this.fd = {};
+    this._parked = null;
     this._zh = {};
     this.api.csrf = "";
-    this.setState({ ...emptyDomain(), company: this.state.company, palette: this.state.palette, session: null, mode: "auth", authMode: "login", tab: "home", sheet: null, authInfo: "", profileMenuOpen: false, notifOpen: false, gen: null, tplDraft: null, tplDirty: false, selAuthors: [], projectId: null, draft: {} });
+    this.setState({ ...emptyDomain(), leaveAsk: false, infoEdit: null, company: this.state.company, palette: this.state.palette, session: null, mode: "auth", authMode: "login", tab: "home", sheet: null, authInfo: "", profileMenuOpen: false, notifOpen: false, gen: null, tplDraft: null, tplDirty: false, selAuthors: [], projectId: null, draft: {} });
   }
 
   async completeSetup() {
@@ -532,16 +596,18 @@ export class AppCore extends React.Component<any, any> {
     else if (result) this.toast(name + tx(" kaldırıldı"));
   }
 
-  async commit(kind, entity, payload, title) {
-    const base = { project: "/projects", author: "/authors", contractor: "/contractors", inspection: "/inspections" }[entity];
+  askFileDelete(id, name) { this.setState({ sheet: { type: "confirm", action: "fileDelete", obj: { id, name } } }); }
+
+  /** `base`: düzenleme formu açılırken görülen kayıt (bkz. openForm). */
+  async commit(kind, entity, payload, title, base = null) {
+    const path = { project: "/projects", author: "/authors", contractor: "/contractors", inspection: "/inspections" }[entity];
     const result = await this.act(() =>
-      kind === "create" ? this.api.post(base, toInput(entity, payload))
-        : kind === "update" ? this.api.put(base + "/" + payload.id, toInput(entity, payload))
-          : this.api.del(base + "/" + payload.id));
+      kind === "create" ? this.api.post(path, toInput(entity, payload))
+        : kind === "update" ? this.api.put(path + "/" + payload.id, { ...toInput(entity, payload), ...(base ? { base } : {}) })
+          : this.api.del(path + "/" + payload.id));
     if (result) {
       this.toast(result.result === "queued" ? tx("Talep üst kademe onayına gönderildi.") : title + tx(" uygulandı."));
-      this.fd = {};
-      this.setState({ sheet: null, draft: {} });
+      this.closeSheet(kind === "create" && result.result === "applied" ? result.id : "");
     }
     return !!result;
   }
@@ -575,11 +641,15 @@ export class AppCore extends React.Component<any, any> {
     Array.prototype.slice.call(arguments).forEach(n => { delete this.fd[n]; if (this.r[n]) this.r[n].value = ""; });
   }
 
-  /** Proje formundaki listelerin sonundaki "+ ekle": Kayıtlar'a gider ve yeni kayıt penceresini açar. */
-  goAddRecord(kind: "author" | "contractor" | "inspection", job?: string) {
-    this.fd = {};
-    this.setState({ tab: "records", recTab: kind === "author" ? "authors" : kind === "inspection" ? "inspections" : "contractors", notifOpen: false,
-      sheet: { type: kind }, draft: kind === "author" && job ? { jobs: [job] } : {} });
+  /** Listelerin sonundaki "+ ekle": yeni kayıt penceresi açılır, yarım kalan form bir kenarda bekler.
+   *  Kaydedince ya da kapatınca o forma dönülür (closeSheet). `place` yeni kaydın seçileceği yerdir. */
+  goAddRecord(kind: "author" | "contractor" | "inspection", place: { job?: string; form?: boolean; info?: boolean; blockId?: string } = {}) {
+    const st = this.state, fd = { ...this.fd }, draft = { ...st.draft };
+    // Pencere alanları yalnız ilk değeri okur; dönünce yazılanlar görünsün diye taslağa da işlenir.
+    for (const [field, key] of Object.entries(PROJECT_FIELDS)) if (fd[field] !== undefined) draft[key] = fd[field];
+    const parked = { sheet: st.sheet, draft, fd, base: this._sheetBase, snap: this._sheetSnap, place };
+    this.openForm(kind, kind === "author" ? { jobs: place.job ? [place.job] : [] } : kind === "inspection" ? { inspectors: [] } : {});
+    this._parked = parked;
   }
 
   /** Önizlenebilir tür: tarayıcının güvenle gösterebildikleri. Tür, sunucunun ikili olarak
@@ -649,7 +719,7 @@ export class AppCore extends React.Component<any, any> {
     if (!r.perms.users) return [];
     return this.state.roles.filter(x => x.level > r.level && r.perms.manage.indexOf(x.id) > -1);
   }
-  toast(t) { this.setState({ toast: t }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: "" }), 2800); }
+  toast(t) { this.setState({ toast: t }); clearTimeout(this._t); this._t = setTimeout(() => this.setState({ toast: "" }), Math.max(2800, String(t).length * 55)); }
   stamp() { const d = new Date(); return d.toLocaleDateString(LOC(), { day: "2-digit", month: "short" }) + " " + d.toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" }); }
 
   docRows(kind, o) {

@@ -27,7 +27,7 @@ Güvenlik açıklarını herkese açık kanaldan yazmayın; depo sahibine özel 
 | Yol geçişi | Disk yolu yalnızca sunucunun ürettiği kimlikten oluşur; kullanıcı dosya adı diske yazılmaz. |
 | Host zehirlenmesi | Host başlığı doğrulanır; bağlantılar yapılandırılmış adresten üretilir. |
 | Güncelleme saldırısı | Ed25519 imzalı bildirim, SHA-256 bağlı paket, sürüm geri alma engeli, kanal bağlama. Uygulama süreci kendi ikilisine yazamaz; root güncelleyici imzayı kendisi doğrular ve paketi root'a ait klasöre kopyaladıktan sonra özetler. |
-| Onay ezmesi | Talep yalnızca değişen alanları taşır; onay bekleyen kayıt kilitlidir, kayıt yine de değiştiyse onay reddedilir. |
+| Onay ezmesi | Talep yalnızca değişen alanları taşır; onay bekleyen kayıt kilitlidir, kayıt yine de değiştiyse onay reddedilir. Doğrudan düzenlemede de yalnızca kullanıcının değiştirdiği alanlar yazılır; aynı alanı bu arada başkası değiştirdiyse kayıt reddedilir (409). |
 | İz silme | Denetim günlüğü anahtarlı hash zinciridir; veritabanı tetikleyicileri değişikliği engeller, doğrudan müdahale panelden tespit edilir. |
 | Canlı güncelleme | `/api/v1/events` (Server-Sent Events) yalnızca oturum açmış kullanıcıya açılır ve hiçbir kayıt taşımaz: yalnızca "değişti" sinyali gönderir; istemci veriyi `/bootstrap` ile kendi yetkisiyle yeniden çeker. Oturum 30 sn'de bir yeniden denetlenir, geçersizse akış kapanır; bu denetim oturumu tazelemez. Kullanıcı başına 8, toplam 1000 akış sınırı vardır. Sistem Paneli aynı sinyali yalnızca master oturumuyla açılan ayrı uçtan (`/api/v1/master/events`) alır; kullanıcı oturumu bu akışı, master oturumu kullanıcı akışını açamaz. Panel akışı da 30 sn'de bir denetlenir ve panel `master-disable` ile kapatılınca kendiliğinden biter. Sinyal yalnızca başarılı değiştirici isteklerden sonra gider; reddedilen istekler ve oturum işlemleri sinyal üretmez. |
 | Yedek kurcalama | Tam yedek (veritabanı + dosyalar) tek dosyadır; `secret.key`'den HKDF ile türetilen, her yedeğe ayrı tuzlu anahtarla 1 MiB'lik parçalar hâlinde AES-256-GCM ile şifrelenir. Parça sırası ve son-parça işareti nonce'a, başlığın tamamı her parçaya ek veri (AAD) olarak bağlıdır: tek bayt değişikliği, parçaların yer değiştirmesi, kesilme, sona veri eklenmesi ya da başka anahtarla üretilmiş yedek doğrulamada yakalanır. Yani `secret.key` olmadan geçerli yedek üretilemez. Geri yükleme önce tamamını doğrular, veritabanı bütünlüğünü (`integrity_check`) ve her kayıtlı dosyanın yedekte olduğunu denetler; ancak sonra mevcut veriyle yer değiştirir, mevcut veriyi silmez. Yedek, alındığı uygulama sürümünü taşır; daha yeni bir sürümün yedeği eski sürüme geri yüklenmez (bilinmeyen şema veriyi bozabilir), eski sürümün yedeği kabul edilir ve şema açılışta güncellenir. Yedekteki kayıt adları izin listesindedir (yol geçişi olmaz). Anahtar dosyası panelden yalnızca master şifre yeniden girilerek indirilir; indirme, doğrulama ve silme denetim günlüğüne yazılır. |
@@ -50,7 +50,7 @@ Güvenlik açıklarını herkese açık kanaldan yazmayın; depo sahibine özel 
 
 ```bash
 make test       # birim testleri
-make pentest    # 531 saldırı senaryosu (--timing ile 541)
+make pentest    # 562 saldırı senaryosu (--timing ile 572)
 python3 security/update_test.py --help   # güncelleme saldırıları
 python3 security/goc_testi.py ESKI_IKILI YENI_IKILI   # önceki sürümden yükseltme (göç)
 make audit      # cargo audit + npm audit

@@ -419,6 +419,19 @@ impl FileService {
             return Err(AppError::Forbidden);
         }
         let file = self.files.get(id).await?.ok_or(AppError::NotFound)?;
+        if file.state == FileState::Pending {
+            return Err(AppError::conflict(
+                "Bu dosya onay bekliyor; yükleme talebi sonuçlanmadan kaldırılamaz.",
+            ));
+        }
+        let waiting = self.gate.pendings.list().await?.iter().any(
+            |p| matches!(&p.payload, PendingPayload::FileRemove { file_id, .. } if file_id == id),
+        );
+        if waiting && !mode.is_direct() {
+            return Err(AppError::conflict(
+                "Bu dosya için onay bekleyen bir kaldırma talebi var.",
+            ));
+        }
         let project = self
             .projects
             .get(&file.project_id)
@@ -505,6 +518,15 @@ impl FileService {
         let file = self.files.get(id).await?.ok_or(AppError::NotFound)?;
         self.files.delete(id).await?;
         self.store.delete(id).await?;
+        // Dosyaya bağlı yükleme ya da kaldırma talebinin artık konusu yok.
+        for pending in self.gate.pendings.list().await? {
+            if matches!(&pending.payload,
+                PendingPayload::FileAdd { file_id, .. } | PendingPayload::FileRemove { file_id, .. }
+                    if file_id == id)
+            {
+                self.gate.pendings.delete(&pending.id).await?;
+            }
+        }
         self.audit.master(meta, "file.delete", &file.id, "").await
     }
 

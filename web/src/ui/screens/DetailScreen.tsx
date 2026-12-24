@@ -62,7 +62,7 @@ function InfoCard({ v }: { v: Vals }) {
             <div style={css(i.spanAll)}>{label(v.T.insaatAdi, "inName")}{input("inName", i.form.name)}</div>
             <div style={css(i.spanAll)}>
               {label(v.T.muteahhit, "inContractor")}
-              <select id="inContractor" name="inContractor" onChange={i.onContractor} defaultValue={i.form.contractorId} style={css("width:100%;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ink)")}>
+              <select key={i.contractorKey} id="inContractor" name="inContractor" onChange={i.onContractor} defaultValue={i.form.contractorId} style={css("width:100%;height:40px;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:0 10px;font-size:14px;font-weight:600;color:var(--ink)")}>
                 {(i.contractorOptions || []).map((o: any) => <option key={o.id} value={o.id}>{o.title}</option>)}
                 {i.canAddContractor ? <><option disabled value="">──────────</option><option value="__add__">{v.T.muteahhitEkleArti}</option></> : null}
               </select>

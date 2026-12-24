@@ -87,6 +87,39 @@ pub fn merge<T: Serialize + DeserializeOwned>(
     serde_json::from_value(Value::Object(merged)).map_err(AppError::internal)
 }
 
+/// Üç yönlü birleştirme: kullanıcının açtığı kayda (`base`) göre değiştirdiği alanlar güncel
+/// kayda işlenir, dokunmadığı alanlarda başkasının kaydettiği güncel değer korunur. Aynı alan
+/// bu arada başkasınca değiştirildiyse durur. `base` göndermeyen eski istemcide form olduğu
+/// gibi kullanılır.
+pub fn rebase<T: Serialize + DeserializeOwned>(
+    current: &T,
+    base: Option<&T>,
+    next: T,
+) -> AppResult<T> {
+    let Some(base) = base else {
+        return Ok(next);
+    };
+    let (mut merged, old, new) = (as_map(current)?, as_map(base)?, as_map(&next)?);
+    let mut clash = Vec::new();
+    for (field, value) in new {
+        if old.get(&field) == Some(&value) || merged.get(&field) == Some(&value) {
+            continue;
+        }
+        if merged.get(&field) == old.get(&field) {
+            merged.insert(field, value);
+        } else {
+            clash.push(field);
+        }
+    }
+    if !clash.is_empty() {
+        return Err(AppError::conflict(format!(
+            "Siz düzenlerken başka biri aynı alanı değiştirdi: {}. Formu kapatıp güncel kayıtla yeniden açın.",
+            field_labels(&clash)
+        )));
+    }
+    serde_json::from_value(Value::Object(merged)).map_err(AppError::internal)
+}
+
 /// Onay bekleyen düzenleme ya da silme talebi olan kayıt kilitlidir.
 pub async fn ensure_unlocked(pendings: &dyn PendingRepo, id: &str) -> AppResult<()> {
     use PendingPayload::*;
@@ -111,6 +144,57 @@ pub async fn ensure_unlocked(pendings: &dyn PendingRepo, id: &str) -> AppResult<
         ));
     }
     Ok(())
+}
+
+/// Projenin dosya ve müellif talepleri sonuçlanmadan proje silinmez; yoksa bu talepler
+/// karşılıksız kalır ve onaylanamaz.
+pub async fn ensure_no_open_requests(pendings: &dyn PendingRepo, id: &str) -> AppResult<()> {
+    use PendingPayload::*;
+    let open = pendings
+        .list()
+        .await?
+        .into_iter()
+        .any(|p| match &p.payload {
+            FileAdd { id: target, .. }
+            | FileRemove { id: target, .. }
+            | ProjectAuthor { id: target, .. } => target == id,
+            _ => false,
+        });
+    if open {
+        return Err(AppError::conflict(
+            "Bu projede onay bekleyen dosya ya da müellif talepleri var; önce onları sonuçlandırın.",
+        ));
+    }
+    Ok(())
+}
+
+/// Atama kuralı: müellif kayıtlı olmalı ve satırdaki mesleği taşımalı.
+pub async fn check_assignment(
+    authors: &dyn AuthorRepo,
+    job: &str,
+    author_id: &str,
+) -> AppResult<Option<Author>> {
+    if author_id.is_empty() {
+        return Ok(None);
+    }
+    let chosen = authors.get(author_id).await?.ok_or(AppError::NotFound)?;
+    if !chosen.jobs.iter().any(|j| j == job) {
+        return Err(AppError::validation(
+            "Müellifin mesleği bu satırla uyuşmuyor.",
+        ));
+    }
+    Ok(Some(chosen))
+}
+
+pub const AUTHOR_IN_USE: &str =
+    "Bu müellif projelere atanmış; önce projelerdeki atamasını kaldırın.";
+
+pub async fn uses_author(projects: &dyn ProjectRepo, author_id: &str) -> AppResult<bool> {
+    Ok(projects
+        .list()
+        .await?
+        .iter()
+        .any(|p| p.assignments.iter().any(|a| a.author_id == author_id)))
 }
 
 /// Onay ekranında gösterilecek okunur alan adları.
@@ -230,6 +314,9 @@ pub fn check_shares(owners: &mut [Owner], rest: bool) -> AppResult<()> {
         && only.share.trim().is_empty()
     {
         only.share = "1/1".into();
+    }
+    if owners.iter().any(|o| o.name.trim().is_empty()) {
+        return Err(AppError::validation("Arsa sahibi adı zorunlu."));
     }
     let too_big = || AppError::validation("Hisse paydaları hesaplanamayacak kadar büyük.");
     let (mut num, mut den) = (0u128, 1u128);
@@ -587,7 +674,10 @@ pub struct ChangeApplier {
     pub inspections: Arc<dyn InspectionRepo>,
     pub files: Arc<dyn FileRepo>,
     pub store: Arc<dyn FileStore>,
+    pub pendings: Arc<dyn PendingRepo>,
     pub clock: Arc<dyn Clock>,
+    /// Kayıt "oku, birleştir, yaz" adımlarıyla değişir; aynı anda gelen iki istek araya girmesin.
+    pub lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl ChangeApplier {
@@ -674,18 +764,7 @@ impl ChangeApplier {
 
     async fn assign_author(&self, id: &str, job: &str, author_id: &str) -> AppResult<()> {
         let project = self.projects.get(id).await?.ok_or(AppError::NotFound)?;
-        if !author_id.is_empty() {
-            let chosen = self
-                .authors
-                .get(author_id)
-                .await?
-                .ok_or(AppError::NotFound)?;
-            if !chosen.jobs.iter().any(|j| j == job) {
-                return Err(AppError::validation(
-                    "Müellifin mesleği bu satırla uyuşmuyor.",
-                ));
-            }
-        }
+        check_assignment(self.authors.as_ref(), job, author_id).await?;
         let mut list: Vec<AuthorAssignment> = project
             .assignments
             .into_iter()
@@ -718,6 +797,7 @@ impl ChangeApplier {
 
     pub async fn apply(&self, payload: &PendingPayload) -> AppResult<()> {
         use PendingPayload::*;
+        let _guard = self.lock.lock().await;
         match payload {
             ProjectCreate { id, input } => {
                 let mut input = normalize_project(input)?;
@@ -742,7 +822,10 @@ impl ChangeApplier {
                 let project = Self::build_project(id, merged, Some(&current), titles, now);
                 self.projects.update(&project).await
             }
-            ProjectDelete { id } => self.delete_project(id).await,
+            ProjectDelete { id } => {
+                ensure_no_open_requests(self.pendings.as_ref(), id).await?;
+                self.delete_project(id).await
+            }
             AuthorCreate { id, input } => {
                 self.authors
                     .insert(&author_from(id, normalize_author(input)?))
@@ -755,7 +838,13 @@ impl ChangeApplier {
                 self.authors.update(&author).await?;
                 self.drop_stale_assignments(&author).await
             }
-            AuthorDelete { id } => self.authors.delete(id).await,
+            AuthorDelete { id } => {
+                self.authors.get(id).await?.ok_or(AppError::NotFound)?;
+                if uses_author(self.projects.as_ref(), id).await? {
+                    return Err(AppError::conflict(AUTHOR_IN_USE));
+                }
+                self.authors.delete(id).await
+            }
             ContractorCreate { id, input } => {
                 self.contractors
                     .insert(&contractor_from(id, normalize_contractor(input)?))
@@ -807,10 +896,11 @@ impl ChangeApplier {
                 }
                 self.files.set_state(file_id, FileState::Active).await
             }
-            FileRemove { file_id, .. } => {
-                let file = self.files.get(file_id).await?.ok_or(AppError::NotFound)?;
-                self.remove_file(&file).await
-            }
+            // Dosya bu arada kaldırılmışsa talebin istediği sonuç zaten oluşmuştur.
+            FileRemove { file_id, .. } => match self.files.get(file_id).await? {
+                Some(file) => self.remove_file(&file).await,
+                None => Ok(()),
+            },
             ProjectAuthor { id, job, author_id } => self.assign_author(id, job, author_id).await,
             UserApprove { .. } | UserDelete { .. } => Err(AppError::internal(
                 "kullanıcı talepleri ApprovalService içinde işlenir",
@@ -925,6 +1015,51 @@ mod tests {
     }
 
     #[test]
+    fn rebase_keeps_the_other_editors_fields() {
+        let opened = contractor("Eski", "Ali");
+        let saved_meanwhile = contractor("Eski", "Veli");
+        let form = contractor("Yeni", "Ali");
+        let merged = rebase(&saved_meanwhile, Some(&opened), form).unwrap();
+        assert_eq!(
+            (merged.title.as_str(), merged.owner.as_str()),
+            ("Yeni", "Veli")
+        );
+    }
+
+    #[test]
+    fn rebase_stops_when_both_changed_the_same_field() {
+        let opened = contractor("Eski", "Ali");
+        let error = rebase(
+            &contractor("Baska", "Ali"),
+            Some(&opened),
+            contractor("Yeni", "Ali"),
+        )
+        .unwrap_err();
+        assert!(matches!(&error, AppError::Conflict(_)));
+        assert!(error.to_string().contains("Unvan"), "{error}");
+        // İkisi de aynı değeri yazdıysa çakışma yoktur.
+        let same = rebase(
+            &contractor("Yeni", "Ali"),
+            Some(&opened),
+            contractor("Yeni", "Ali"),
+        );
+        assert_eq!(same.unwrap().title, "Yeni");
+    }
+
+    #[test]
+    fn rebase_without_base_uses_the_form() {
+        let form = rebase(&contractor("A", "B"), None, contractor("C", "D")).unwrap();
+        assert_eq!((form.title.as_str(), form.owner.as_str()), ("C", "D"));
+    }
+
+    #[test]
+    fn owners_need_a_name() {
+        let mut list = owners(&["1/1"]);
+        list[0].name = "  ".into();
+        assert!(check_shares(&mut list, false).is_err());
+    }
+
+    #[test]
     fn labels_are_readable() {
         let fields = ["first".to_string(), "last".to_string(), "phone".to_string()];
         assert_eq!(field_labels(&fields), "Ad soyad, Telefon");
@@ -1016,7 +1151,10 @@ mod tests {
         let fields = |f: &[&str]| f.iter().map(|x| x.to_string()).collect::<Vec<_>>();
         let mut p = input("222", Some("111"));
         legacy_block_patch(&mut p, &fields(&["yibf"])).unwrap();
-        assert_eq!((p.blocks[0].id.as_str(), p.blocks[0].yibf.as_str()), ("b1", "222"));
+        assert_eq!(
+            (p.blocks[0].id.as_str(), p.blocks[0].yibf.as_str()),
+            ("b1", "222")
+        );
         // Yeni sürüm talebi bloklarla birlikte gelir; dokunulmaz.
         let mut p = input("333", Some("111"));
         legacy_block_patch(&mut p, &fields(&["yibf", "blocks"])).unwrap();

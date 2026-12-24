@@ -52,20 +52,21 @@ export const tplNeeds = (t) => {
   const keys = [];
   html.replace(/data-(v|repeat)="([^"]*)"/g, (_m, k, v) => { keys.push(k === "repeat" ? unesc(v) + "[]" : unesc(v)); return ""; });
   const profs = [];
-  let project = false, author = false, contractor = false;
+  let project = false, author = false, contractor = false, mimar = false, authorList = false;
   keys.forEach(k => {
     const pm = PROF_RE.exec(k);
     if (pm) { if (profs.indexOf(pm[1]) < 0) profs.push(pm[1]); project = true; return; }
     const head = k.split(/[.[]/)[0];
+    if (head === "mimar") mimar = true;
     if (PROJECT_PRE.indexOf(head) > -1 || PROJECT_LISTS.indexOf(head) > -1) project = true;
-    else if (head === "muellif" || head === "muellifler") author = true;
+    else if (head === "muellif" || head === "muellifler") { author = true; if (head === "muellifler") authorList = true; }
     else if (head === "muteahhit" || head === "muteahhitler") contractor = true;
   });
   const generic = !project && !author && !contractor;
   const contexts = ["project"];
   if (author || profs.length || generic) contexts.push("authors");
   if (contractor || generic) contexts.push("contractor");
-  return { project, author, contractor, profs, generic, contexts };
+  return { project, author, authorList, contractor, profs, mimar, generic, contexts };
 };
 /** İçe aktarılan şablonda bu kurulumda karşılığı olmayan değişkenler: tanımlı olmayan meslek
  *  gruplarına ait anahtarlar (meslek → anahtar sayısı) ve hiç tanınmayan anahtarlar. Tanınmayan

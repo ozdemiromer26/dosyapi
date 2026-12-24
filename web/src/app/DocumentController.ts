@@ -96,8 +96,17 @@ export class DocumentController extends EditorController {
     const s = this.state, list = (p && p.assignments) || [];
     return (s.professions || []).filter(pf => (s.profRequired || {})[pf] !== false).filter(pf => !list.some(x => x.job === pf && s.authors.some(a => a.id === x.authorId)));
   }
+  /** Şablonun kullandığı ama projede atanmamış zorunlu müellifler. Müellif bilgisi kullanmayan şablon
+   *  eksik müellif yüzünden engellenmez; belge penceresinde elle seçim yapıldıysa o geçerlidir. */
+  genAuthorMiss(t, gen) {
+    const pr = gen.projectId && this.state.projects.find(p => p.id === gen.projectId);
+    if (!t || !pr || gen.kind !== "project") return [];
+    const need = tplNeeds(t), picked = gen.prof || {}, chosen = Array.isArray(gen.ids);
+    // Tek kişilik "Müellif" değişkenleri için atanmış herhangi bir müellif yeter; liste hepsini ister.
+    if (need.author && !need.authorList && !chosen && !(pr.assignments || []).length) return [tx("en az bir müellif")];
+    return this.authorMiss(pr).filter(pf => (need.authorList && !chosen) || (need.profs.indexOf(pf) > -1 && !(pf in picked)) || (need.mimar && /mimar/i.test(pf)));
+  }
   openGen(kind, d, prefer) {
-    if (kind === "project") { const pr = this.state.projects.find(p => p.id === (d || {}).projectId), miss = pr ? this.authorMiss(pr) : []; if (miss.length) return this.toast(tx("Önce her meslek için bir müellif atayın: ") + miss.join(", ")); }
     this.setState({ gen: { kind, ...d, tplId: prefer || null }, notifOpen: false, sheet: null }); }
   genSubject(g) {
     const s = this.state, parts = [];
@@ -309,6 +318,8 @@ export class DocumentController extends EditorController {
   }
   async genRun(kind, t, ctx, subj, gen) {
     if (this.state.genBusy) return;
+    const miss = this.genAuthorMiss(t, gen);
+    if (miss.length) return this.toast(tx("Bu şablon müellif bilgisi kullanıyor. Önce atayın: ") + miss.join(", "));
     const fname = (t.name + " - " + subj).replace(/[\\/:*?"<>|]+/g, "").trim();
     if (kind === "print") {
       printFrame(this.printHtml(t, ctx, fname), alignPrintBands);

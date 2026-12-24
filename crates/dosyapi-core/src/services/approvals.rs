@@ -25,7 +25,10 @@ impl ApprovalService {
     async fn close(&self, actor: &Actor, pending: &Pending, ok: bool) -> AppResult<()> {
         self.pendings.delete(&pending.id).await?;
         // Kayıt talebinde talep eden henüz bir hesap değil; diğerlerinde sonuç ona gösterilir.
-        if pending.kind != PendingKind::UserApprove {
+        // Hesabı bu arada (ya da bu onayla) silindiyse sonucu gösterecek kimse yoktur.
+        if pending.kind != PendingKind::UserApprove
+            && self.users.get(&pending.by_id).await?.is_some()
+        {
             self.outcomes
                 .insert(&RequestOutcome {
                     id: new_id(),
@@ -85,7 +88,16 @@ impl ApprovalService {
                 self.sessions.delete_for_user(user_id, None).await?;
                 self.users.delete(user_id).await?;
             }
-            payload => self.applier.apply(payload).await?,
+            payload => self
+                .applier
+                .apply(payload)
+                .await
+                .map_err(|error| match error {
+                    AppError::NotFound => AppError::conflict(
+                        "Talebin ilgili olduğu kayıt artık yok. Talebi reddederek kapatın.",
+                    ),
+                    other => other,
+                })?,
         }
         self.close(actor, &pending, true).await?;
         self.audit

@@ -14,14 +14,38 @@ use dosyapi_core::model::*;
 use dosyapi_core::services::changes::Submitted;
 use dosyapi_core::services::messages::SendInput;
 use dosyapi_core::services::users::ProfileInput;
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde::de::{DeserializeOwned, Error as _};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
 #[derive(Serialize)]
 struct SubmitResult {
     id: Option<Id>,
     result: Submitted,
+}
+
+/// Düzenleme isteği: kaydın yeni hâli ve (varsa) `base` alanında, formu açarken görülen hâli.
+/// `base` ile sunucu yalnızca kullanıcının değiştirdiği alanları işler; bu arada başkasının
+/// kaydettiği alanlar ezilmez. İkisi de bilinmeyen alanı reddeden aynı türle okunur.
+struct Edit<T> {
+    input: T,
+    base: Option<T>,
+}
+
+impl<'de, T: DeserializeOwned> Deserialize<'de> for Edit<T> {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut map = Map::<String, Value>::deserialize(deserializer)?;
+        let read = |value| serde_json::from_value(value).map_err(D::Error::custom);
+        let base = match map.remove("base") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(read(value)?),
+        };
+        Ok(Self {
+            input: read(Value::Object(map))?,
+            base,
+        })
+    }
 }
 
 fn done(result: Submitted) -> Json<SubmitResult> {
@@ -84,13 +108,13 @@ async fn project_update(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
     Path(id): Path<Uuid>,
-    Body(input): Body<ProjectInput>,
+    Body(edit): Body<Edit<ProjectInput>>,
 ) -> ApiResult<Json<SubmitResult>> {
     Ok(done(
         state
             .services
             .projects
-            .update(&auth.actor, &id.to_string(), input)
+            .update(&auth.actor, &id.to_string(), edit.input, edit.base)
             .await?,
     ))
 }
@@ -163,13 +187,13 @@ async fn author_update(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
     Path(id): Path<Uuid>,
-    Body(input): Body<AuthorInput>,
+    Body(edit): Body<Edit<AuthorInput>>,
 ) -> ApiResult<Json<SubmitResult>> {
     Ok(done(
         state
             .services
             .records
-            .update_author(&auth.actor, &id.to_string(), input)
+            .update_author(&auth.actor, &id.to_string(), edit.input, edit.base)
             .await?,
     ))
 }
@@ -206,13 +230,13 @@ async fn contractor_update(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
     Path(id): Path<Uuid>,
-    Body(input): Body<ContractorInput>,
+    Body(edit): Body<Edit<ContractorInput>>,
 ) -> ApiResult<Json<SubmitResult>> {
     Ok(done(
         state
             .services
             .records
-            .update_contractor(&auth.actor, &id.to_string(), input)
+            .update_contractor(&auth.actor, &id.to_string(), edit.input, edit.base)
             .await?,
     ))
 }
@@ -249,13 +273,13 @@ async fn inspection_update(
     State(state): State<AppState>,
     AuthUser(auth): AuthUser,
     Path(id): Path<Uuid>,
-    Body(input): Body<InspectionInput>,
+    Body(edit): Body<Edit<InspectionInput>>,
 ) -> ApiResult<Json<SubmitResult>> {
     Ok(done(
         state
             .services
             .records
-            .update_inspection(&auth.actor, &id.to_string(), input)
+            .update_inspection(&auth.actor, &id.to_string(), edit.input, edit.base)
             .await?,
     ))
 }
